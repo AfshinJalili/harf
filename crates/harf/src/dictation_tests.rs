@@ -332,7 +332,7 @@ fn what_failed_can_be_tried_again() {
     let turn = home();
     server(gemini(None, None, None));
     let d = Desk::new(turn, online(), window("x"), &tone());
-    assert_eq!(d.dictate(700), Pill::Failed(Failure::Network));
+    assert_eq!(d.dictate(700), Pill::Failed(Failure::Network, true));
     let e = History::default().list("")[0].clone();
     assert_eq!((e.status, e.audio), (Status::Failed, true));
     assert!(d.typed().is_empty());
@@ -399,10 +399,10 @@ fn switched_off_or_not_set_up() {
     assert!(d.ask(Request::Start).error.unwrap().contains("off"));
     d.tx.send(Msg::Settings(online())).unwrap();
     assert!(d.ask(Request::Start).error.is_some());
-    assert_eq!(lock(&d.pills).last(), Some(&Pill::Failed(Failure::NoKey)));
+    assert_eq!(lock(&d.pills).last(), Some(&Pill::Failed(Failure::NoKey, false)));
     d.tx.send(Msg::Settings(Settings { mode: Mode::Local, ..online() })).unwrap();
     d.ask(Request::Start);
-    assert_eq!(lock(&d.pills).last(), Some(&Pill::Failed(Failure::NoModel)));
+    assert_eq!(lock(&d.pills).last(), Some(&Pill::Failed(Failure::NoModel, false)));
 }
 
 #[test]
@@ -442,6 +442,42 @@ fn a_modifier_key_opens_the_microphone_before_its_sure() {
     let log = std::fs::read_to_string(harf_core::log::path()).unwrap();
     let lead: u32 = log.split("recording, online, ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
     assert!(lead >= 200, "{lead} ms from before the hold was certain");
+}
+
+#[test]
+fn a_second_press_right_after_doesnt_lose_the_first() {
+    let turn = home();
+    server(gemini(Some("still here"), None, None));
+    let d = Desk::new(
+        turn,
+        Settings { cleanup: false, shortcut: "Right Ctrl".into(), trigger: Trigger::Hold, ..online() },
+        window("x"),
+        &tone(),
+    );
+    d.tx.send(Msg::Key(Input::Down)).unwrap();
+    std::thread::sleep(Duration::from_millis(900));
+    for i in [Input::Up, Input::Down, Input::Up] {
+        d.tx.send(Msg::Key(i)).unwrap();
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    d.settle();
+    assert_eq!(d.typed()[0].0, "still here");
+}
+
+#[test]
+fn trying_again_never_costs_the_text_there_was() {
+    let turn = home();
+    server(gemini(Some("good text"), None, None));
+    let d = Desk::new(turn, Settings { cleanup: false, keep_audio: true, ..online() }, window("x"), &tone());
+    d.dictate(700);
+    let e = History::default().list("")[0].clone();
+    assert_eq!((e.text.as_str(), e.status, e.audio), ("good text", Status::Pasted, true));
+    server(gemini(None, None, None));
+    assert!(d.ask(Request::Retry { id: e.id.clone() }).ok);
+    assert!(d.ask(Request::Retry { id: e.id.clone() }).error.is_some(), "one at a time");
+    d.settle();
+    assert_eq!(History::default().get(&e.id).unwrap(), e);
+    assert!(matches!(lock(&d.pills).last(), Some(Pill::Failed(Failure::Network, true))));
 }
 
 /// The real local engine, if its models are on this machine.

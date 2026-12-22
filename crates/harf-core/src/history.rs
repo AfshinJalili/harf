@@ -44,9 +44,16 @@ pub struct Entry {
     pub error: String,
     /// From the release of the key to the text, in ms.
     pub took: u32,
+    /// When it was last tried again, in ms since 1970.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub retried: u64,
     /// Whether the recording is still here.
     #[serde(skip)]
     pub audio: bool,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Clone, Debug)]
@@ -105,10 +112,11 @@ impl History {
         if e.id != stem || !valid(stem) {
             return None;
         }
-        if e.status == Status::Working && crate::paths::now_ms().saturating_sub(e.at) > STALE.as_millis() as u64 + (e.secs * 1000.0) as u64
+        let since = e.at.max(e.retried);
+        if e.status == Status::Working && crate::paths::now_ms().saturating_sub(since) > STALE.as_millis() as u64 + (e.secs * 1000.0) as u64
         {
-            e.status = Status::Failed;
-            e.error = "interrupted".into();
+            // One that had its text before it was tried again still has it.
+            (e.status, e.error) = if e.text.is_empty() { (Status::Failed, "interrupted".into()) } else { (Status::Copied, String::new()) };
         }
         e.audio = self.wav(stem).exists();
         Some(e)

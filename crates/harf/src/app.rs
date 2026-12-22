@@ -152,6 +152,7 @@ pub fn run(background: bool, page: Option<String>) {
         Arc::new(Shortcuts::new(on, told))
     };
 
+    quit_on_signals(window.clone());
     let icon: Arc<Mutex<Option<tray::Icon>>> = Arc::default();
     let hub: Arc<Mutex<Option<Arc<Hub>>>> = Arc::default();
     let hub_status = status.clone();
@@ -215,7 +216,7 @@ pub fn run(background: bool, page: Option<String>) {
                     let key = |t: &str| t.parse::<Shortcut>().ok();
                     let wanted = Wanted { dictate: key(&new.shortcut), paste_last: key(&new.paste_last_shortcut) };
                     shortcuts.want(wanted.clone());
-                    portal.want(&wanted, lang);
+                    portal.want(&wanted, lang, new.set_up);
                 }
                 if changed(|s| format!("{} {:?} {}", s.tray, s.ui_language, s.enabled)) {
                     let mut i = icon.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -320,6 +321,30 @@ pub fn run(background: bool, page: Option<String>) {
     log!("Harf quits");
 }
 
+/// `kill`, a logout and Ctrl+C end Harf like Quit does, so its shortcuts go with it.
+fn quit_on_signals(window: AppHandle<Ui>) {
+    static PIPE: std::sync::OnceLock<(std::io::PipeReader, std::io::PipeWriter)> = std::sync::OnceLock::new();
+    extern "C" fn told(_: libc::c_int) {
+        if let Some((_, w)) = PIPE.get() {
+            unsafe { libc::write(std::os::fd::AsRawFd::as_raw_fd(w), [0u8].as_ptr().cast(), 1) };
+        }
+    }
+    let Ok(pipe) = std::io::pipe() else { return };
+    let _ = PIPE.set(pipe);
+    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        unsafe { libc::signal(signal, told as *const () as libc::sighandler_t) };
+    }
+    let _ = std::thread::Builder::new().name("signals".into()).spawn(move || {
+        let Some((r, _)) = PIPE.get() else { return };
+        if std::io::Read::read(&mut &*r, &mut [0]).is_ok() {
+            window.quit();
+            // Stuck? Then without manners.
+            std::thread::sleep(Duration::from_secs(5));
+            std::process::exit(1);
+        }
+    });
+}
+
 /// Answers the `harf` command.
 fn serve(listener: std::os::unix::net::UnixListener, hub: Arc<Hub>) {
     let _ = std::thread::Builder::new().name("control".into()).spawn(move || {
@@ -365,8 +390,10 @@ struct Portal {
     bound: Mutex<Vec<rune::ShortcutId>>,
 }
 impl Portal {
-    fn want(&self, w: &Wanted, l: Lang) {
-        if self.status.lock().unwrap_or_else(std::sync::PoisonError::into_inner).how != How::Portal {
+    fn want(&self, w: &Wanted, l: Lang, set_up: bool) {
+        let mut trouble = None;
+        // The desktop may ask at once, so not before Harf has been set up.
+        if !desktop::portal() || !set_up {
             return;
         }
         let mut bound = self.bound.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -374,7 +401,11 @@ impl Portal {
             let _ = self.window.unregister_shortcut(id);
         }
         let mut add = |k: &Option<Shortcut>, id: &str, what: &str, msg: fn(Input) -> Option<Msg>| {
-            let Some(key) = k.as_ref().and_then(|k| k.accelerator().parse::<rune::Shortcut>().ok()) else { return };
+            let Some(k) = k else { return };
+            let Ok(key) = k.accelerator().parse::<rune::Shortcut>() else {
+                trouble = Some(format!("{k} can't be a shortcut here"));
+                return;
+            };
             let tx = self.tx.clone();
             let r = self.window.register_hold_shortcut_named(key, id, what, move |_: &mut Ui, e: GlobalShortcutEvent, _: &mut Tx| {
                 let input = if e.phase == ShortcutPhase::Pressed { Input::Down } else { Input::Up };
@@ -384,7 +415,7 @@ impl Portal {
             });
             match r {
                 Ok(id) => bound.push(id),
-                Err(e) => log!("shortcuts: {e:?}"),
+                Err(e) => trouble = Some(format!("{e:?}")),
             }
         };
         add(&w.dictate, "dictate", l.t("Dictate", "دیکته"), |i| Some(Msg::Key(i)));
@@ -394,5 +425,11 @@ impl Portal {
             l.t("Paste the last dictation again", "چسباندن دوباره‌ی آخرین دیکته"),
             |i| (i == Input::Down).then_some(Msg::PasteLast),
         );
+        if let Some(e) = &trouble {
+            log!("shortcuts: {e}");
+        }
+        let status = Status { how: How::Portal, conflict: None, error: trouble };
+        *self.status.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = status.clone();
+        self.window.update(move |ui, _| ui.shortcuts = status);
     }
 }

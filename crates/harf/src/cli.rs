@@ -86,7 +86,17 @@ pub fn run(args: &[String]) -> i32 {
         "cancel" => return tell(&Request::Cancel),
         "paste-last" => return tell(&Request::PasteLast),
         "panel" => return tell(&Request::Panel),
-        "quit" => return tell(&Request::Quit),
+        "quit" => {
+            let code = tell(&Request::Quit);
+            // Until it's really gone, so `harf quit; harf` starts a new one.
+            for _ in 0..60 {
+                if !harf_core::ipc::running() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            return code;
+        }
         "status" => return status(word(1) == "--json"),
         "history" => return history(&args[1..]),
         "words" => return word_list(&args[1..]),
@@ -237,8 +247,11 @@ fn set(args: &[String]) -> i32 {
                 value
             };
             if name == "shortcut" || name == "paste_last_shortcut" && !value.is_empty() {
-                match value.parse::<crate::platform::shortcuts::Shortcut>() {
+                match value.parse::<crate::platform::shortcuts::Shortcut>().and_then(crate::platform::shortcuts::Shortcut::check) {
                     Err(crate::platform::shortcuts::Bad::Bare) => return fail("add Ctrl, Alt or Super: that key is for typing"),
+                    Err(crate::platform::shortcuts::Bad::Alone) => {
+                        return fail("this desktop takes no modifier by itself. Example: Ctrl+Alt+Space");
+                    }
                     Err(crate::platform::shortcuts::Bad::Unknown) => {
                         return fail(format!("{value} isn't a key. Examples: Right Ctrl, F9, Super+D"));
                     }

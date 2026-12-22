@@ -129,7 +129,7 @@ fn entry(s: &Ui, k: &Kit, e: &Entry) -> El {
         move |s: &mut Ui, _: &mut rune::Tx| f(s, id.clone())
     };
     let mut tools = row().key("tools").gap(2.0).center_y();
-    if e.audio {
+    if e.audio && e.status != Status::Working {
         tools = tools.child(icon_button(
             k,
             "retry",

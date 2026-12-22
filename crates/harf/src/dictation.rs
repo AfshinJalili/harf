@@ -47,7 +47,8 @@ pub enum Pill {
     },
     /// Nothing was said, or it was cancelled.
     Nothing(Nothing),
-    Failed(Failure),
+    /// Whether what was said is in the history.
+    Failed(Failure, bool),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Nothing {
@@ -187,6 +188,8 @@ pub struct Controller {
     turns: Arc<Turns>,
     /// The newest finishing dictation is cancelled when this holds its number.
     cancelled: Arc<Mutex<Vec<u64>>>,
+    /// History entries being transcribed again.
+    retrying: Arc<Mutex<Vec<String>>>,
     newest: u64,
     /// The dictation the pill belongs to: an older one still being written doesn't cover it.
     on_screen: Arc<AtomicU64>,
@@ -207,6 +210,7 @@ impl Controller {
             finishing: 0,
             turns: Arc::default(),
             cancelled: Arc::default(),
+            retrying: Arc::default(),
             newest: 0,
             on_screen: Arc::default(),
         };
@@ -241,6 +245,8 @@ impl Controller {
             && (s.mode == Mode::Local || s.fall_back)
             && (self.settings.languages != s.languages || !self.settings.set_up || self.settings.mode != s.mode);
         self.settings = Arc::new(s);
+        let (days, most) = (self.settings.history_days, self.settings.history_max);
+        std::thread::spawn(move || History::default().trim(days, most));
         self.news(News::Settings(self.settings.clone()));
         self.tell_doing();
         if load {
@@ -332,7 +338,7 @@ impl Controller {
         let latched = matches!(self.recording, Some(Recording { talk: Some(_), .. })) && order.is_none() && input == Input::Up;
         match order {
             Some(Order::Arm) => self.arm(),
-            Some(Order::Disarm) => self.recording = None,
+            Some(Order::Disarm) => drop(self.recording.take_if(|r| r.talk.is_none())),
             Some(Order::Start) => {
                 if self.begin().is_err() {
                     self.gesture.reset();
@@ -351,7 +357,14 @@ impl Controller {
 
     /// Opens the microphone. Nothing is shown, and nothing leaves this process.
     fn arm(&mut self) {
-        if !self.settings.enabled || self.recording.is_some() {
+        if !self.settings.enabled {
+            return;
+        }
+        // Pressed again right after letting go: the last one is over, and this may be the next.
+        if matches!(&self.recording, Some(Recording { talk: Some(Talk { ends: Some(_), .. }), .. })) {
+            self.finish();
+        }
+        if self.recording.is_some() {
             return;
         }
         self.serial += 1;
@@ -392,7 +405,7 @@ impl Controller {
         if let Some(f) = trouble {
             self.recording = None;
             self.play(Sound::Error);
-            self.news(News::Pill(Pill::Failed(f)));
+            self.news(News::Pill(Pill::Failed(f, false)));
             return Err("Harf isn't set up yet");
         }
         let online = job.settings.mode == Mode::Online && job.key.is_some();
@@ -443,18 +456,20 @@ impl Controller {
             }
             mic::Heard::Gone(why) => {
                 log!("microphone: {why}");
+                if r.talk.is_none() {
+                    // Said when the key turns out to be for dictating, which opens it again.
+                    self.recording = None;
+                    return;
+                }
                 self.gesture.reset();
                 // What was said before it went away still counts.
-                if r.talk.is_some() && r.pcm.len() > RATE {
+                if r.pcm.len() > RATE {
                     self.finish();
                 } else {
-                    let shown = r.talk.is_some();
                     self.recording = None;
                     self.ended();
-                    if shown {
-                        self.play(Sound::Error);
-                        self.news(News::Pill(Pill::Failed(Failure::NoMicrophone)));
-                    }
+                    self.play(Sound::Error);
+                    self.news(News::Pill(Pill::Failed(Failure::NoMicrophone, false)));
                     self.tell_doing();
                 }
             }
@@ -541,7 +556,7 @@ impl Controller {
                 Ok(landed) => (parts.news)(News::Pill(Pill::Done { landed, words: e.text.split_whitespace().count() })),
                 Err(why) => {
                     log!("paste: {why}");
-                    (parts.news)(News::Pill(Pill::Failed(Failure::CantCopy)));
+                    (parts.news)(News::Pill(Pill::Failed(Failure::CantCopy, true)));
                 }
             }
         });
@@ -551,7 +566,11 @@ impl Controller {
     fn retry(&mut self, id: &str) -> Response {
         let history = History::default();
         let Some(entry) = history.get(id) else { return Response::error("there's no such dictation") };
+        if lock(&self.retrying).contains(&entry.id) || entry.status == Status::Working {
+            return Response::error("it's being written already");
+        }
         let Some(pcm) = history.audio(id) else { return Response::error("its recording wasn't kept") };
+        lock(&self.retrying).push(entry.id.clone());
         let job = Job {
             settings: (*self.settings).clone(),
             words: words::load(),
@@ -560,9 +579,9 @@ impl Controller {
         };
         self.finishing += 1;
         self.tell_doing();
-        let (parts, tx) = (self.parts.clone(), self.tx.clone());
+        let (parts, tx, retrying) = (self.parts.clone(), self.tx.clone(), self.retrying.clone());
         std::thread::spawn(move || {
-            let _ = history.save(&Entry { status: Status::Working, at: entry.at, ..entry.clone() });
+            let _ = history.save(&Entry { status: Status::Working, retried: harf_core::paths::now_ms(), ..entry.clone() });
             (parts.news)(News::History);
             let t = Instant::now();
             let quiet: OnUpdate = Arc::new(|_| {});
@@ -574,9 +593,18 @@ impl Controller {
             let mut e = entry;
             match result {
                 Ok(h) => fill(&mut e, &h, &job, t.elapsed(), Status::Copied),
+                // The text it had is better than none.
+                Err(why) if !e.text.is_empty() => {
+                    log!("trying again didn't work: {why}");
+                    (parts.news)(News::Pill(Pill::Failed(Failure::from(&why), true)));
+                }
                 Err(why) => (e.status, e.error) = (Status::Failed, why.to_string()),
             }
-            let _ = history.save(&e);
+            // It may have been deleted in the meantime.
+            if history.get(&e.id).is_some() {
+                let _ = history.save(&e);
+            }
+            lock(&retrying).retain(|r| *r != e.id);
             if e.status != Status::Failed && !job.settings.keep_audio {
                 history.drop_audio(&e.id);
             }
@@ -700,7 +728,7 @@ fn complete(parts: &Parts, talk: Talk, pcm: &[i16], cancelled: &dyn Fn() -> bool
             if s.sounds {
                 parts.sounds.play(Sound::Error, s.sound_volume);
             }
-            return Pill::Failed(Failure::from(&e));
+            return Pill::Failed(Failure::from(&e), s.history && audible);
         }
     };
     let took = t.elapsed();
@@ -752,7 +780,7 @@ fn complete(parts: &Parts, talk: Talk, pcm: &[i16], cancelled: &dyn Fn() -> bool
         }
         Err(e) => {
             log!("clipboard: {e}");
-            Pill::Failed(Failure::CantCopy)
+            Pill::Failed(Failure::CantCopy, s.history)
         }
     }
 }

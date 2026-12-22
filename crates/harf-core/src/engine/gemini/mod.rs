@@ -33,6 +33,8 @@ pub fn agent(limit: Duration) -> ureq::Agent {
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(8)))
         .timeout_recv_response(Some(limit))
+        // A connection that has gone quiet halfway, after a sleep or on bad Wi-Fi.
+        .timeout_per_read(Some(limit))
         .proxy(ureq::Proxy::try_from_env())
         .build()
         .into()

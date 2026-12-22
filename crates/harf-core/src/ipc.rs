@@ -80,11 +80,15 @@ pub fn ask(request: &Request, limit: Duration) -> Option<Response> {
     Some(serde_json::from_str(&answer).unwrap_or_else(|_| Response::error("the app didn't answer")))
 }
 
+pub fn running() -> bool {
+    UnixStream::connect(path()).is_ok()
+}
+
 /// Takes the socket, unless another app answers on it.
 pub fn listen() -> std::io::Result<UnixListener> {
     let path = path();
     crate::paths::private_dir(path.parent().expect("it has a folder"))?;
-    if UnixStream::connect(&path).is_ok() {
+    if running() {
         return Err(std::io::ErrorKind::AddrInUse.into());
     }
     let _ = std::fs::remove_file(&path);

@@ -512,7 +512,7 @@ impl Ui {
     }
     fn recorded(&mut self, shortcut: &str) {
         let Some(what) = self.recorder else { return };
-        match shortcut.parse::<Shortcut>() {
+        match shortcut.parse::<Shortcut>().and_then(Shortcut::check) {
             Ok(k) if what == Recorder::PasteLast && k.alone() => self.recorder_error = Some(shortcuts::Bad::Bare),
             Ok(k) => {
                 self.recorder = None;

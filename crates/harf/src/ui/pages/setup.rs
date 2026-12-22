@@ -4,6 +4,7 @@ use harf_core::settings::{Mode, UiLang};
 use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
+use crate::platform::shortcuts::How;
 use crate::ui::mark::{mark, meter};
 use crate::ui::pages::{general, keys, speech};
 use crate::ui::parts::{button, caps, card, segments};
@@ -70,10 +71,14 @@ pub fn view(s: &Ui, k: &Kit, layer: &mut Vec<El>) -> El {
             let mut v = vec![
                 title(
                     l.t("Choose your key", "کلیدت را انتخاب کن"),
-                    l.t(
-                        "Right Ctrl is a good one: it's under your hand and rarely used.",
-                        "Ctrl راست انتخاب خوبی است: زیر دستت است و کمتر استفاده می‌شود.",
-                    ),
+                    if s.shortcuts.how == How::Portal {
+                        l.t("Your desktop may ask whether Harf can have it.", "شاید میزکارت بپرسد که حرف اجازه‌اش را دارد یا نه.")
+                    } else {
+                        l.t(
+                            "Right Ctrl is a good one: it's under your hand and rarely used.",
+                            "Ctrl راست انتخاب خوبی است: زیر دستت است و کمتر استفاده می‌شود.",
+                        )
+                    },
                 ),
                 keys::dictate(s, k),
             ];

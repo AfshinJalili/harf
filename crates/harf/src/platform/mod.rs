@@ -9,3 +9,4 @@ pub mod mic;
 pub mod shortcuts;
 pub mod sound;
 pub mod tray;
+pub mod x11_clipboard;

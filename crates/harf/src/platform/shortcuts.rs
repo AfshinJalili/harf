@@ -46,6 +46,8 @@ const ALONE: &[(&str, &str, &str)] = &[
     ("Left Alt", "Alt_L", "ALT"),
     ("Left Super", "Super_L", "SUPER"),
 ];
+/// What the right Alt key is called on layouts that write with it.
+const ALT_GR: &str = "ISO_Level3_Shift";
 const NAMED: &[(&str, &str)] = &[
     ("Space", "space"),
     ("Tab", "Tab"),
@@ -85,6 +87,8 @@ pub enum Bad {
     Unknown,
     /// A letter by itself: it couldn't be typed any more.
     Bare,
+    /// A modifier by itself, on a desktop that takes none.
+    Alone,
 }
 
 impl std::str::FromStr for Shortcut {
@@ -150,9 +154,18 @@ impl Shortcut {
     fn modifier(&self) -> Option<&'static (&'static str, &'static str, &'static str)> {
         ALONE.iter().find(|(_, x, _)| *x == self.key)
     }
+    /// Whether this desktop can have it.
+    pub fn check(self) -> Result<Self, Bad> {
+        if self.alone() && desktop::portal() { Err(Bad::Alone) } else { Ok(self) }
+    }
     /// Whether it's a modifier key by itself.
     pub fn alone(&self) -> bool {
         self.modifier().is_some()
+    }
+    /// The same key under every name it may have.
+    fn names(&self) -> Vec<Self> {
+        let alt_gr = (self.key == "Alt_R").then(|| Self { key: ALT_GR.into(), ..Default::default() });
+        std::iter::once(self.clone()).chain(alt_gr).collect()
     }
     /// How it works on this desktop.
     pub fn kind(&self) -> Kind {
@@ -343,30 +356,33 @@ fn serve_globals(on: OnEvent) -> Result<(), String> {
 }
 
 /// Options of a bind, in both of Hyprland's config languages.
-struct Bind<'a> {
-    key: &'a Shortcut,
+struct Bind {
+    key: Shortcut,
     global: &'static str,
     options: &'static [&'static str],
 }
 
-fn binds<'a>(w: &'a Wanted, escape: Option<&'a Shortcut>) -> Vec<Bind<'a>> {
+fn binds(w: &Wanted, escape: bool) -> Vec<Bind> {
     let mut out = Vec::new();
-    if let Some(key) = &w.dictate {
-        if key.alone() {
-            // The key keeps working in other shortcuts: it's never taken from the apps.
-            out.push(Bind { key, global: "down", options: &["ignore_mods", "non_consuming"] });
-            out.push(Bind { key, global: "held", options: &["ignore_mods", "non_consuming", "long_press"] });
-        } else {
-            out.push(Bind { key, global: "down", options: &[] });
+    let mut bind = |key: &Shortcut, global, options| out.push(Bind { key: key.clone(), global, options });
+    if let Some(dictate) = &w.dictate {
+        for key in &dictate.names() {
+            if dictate.alone() {
+                // The key keeps working in other shortcuts: it's never taken from the apps.
+                bind(key, "down", &["ignore_mods", "non_consuming"]);
+                bind(key, "held", &["ignore_mods", "non_consuming", "long_press"]);
+            } else {
+                bind(key, "down", &[]);
+            }
+            bind(key, "up", &["release", "transparent", "ignore_mods", "non_consuming"]);
         }
-        out.push(Bind { key, global: "up", options: &["release", "transparent", "ignore_mods", "non_consuming"] });
     }
     if let Some(key) = &w.paste_last {
-        out.push(Bind { key, global: "paste-last", options: &[] });
+        bind(key, "paste-last", &[]);
     }
-    if let Some(key) = escape {
+    if escape {
         // Also while the shortcut's own modifiers are down.
-        out.push(Bind { key, global: "cancel", options: &["ignore_mods"] });
+        bind(&Shortcut { key: "Escape".into(), ..Default::default() }, "cancel", &["ignore_mods"]);
     }
     out
 }
@@ -412,6 +428,24 @@ fn keywords(old: &[Shortcut], binds: &[Bind]) -> Vec<String> {
     out
 }
 
+/// Undoes the binds of a Harf that didn't get to take its own away. (With Lua, `harf_binds` still has them.)
+fn leftovers(list: &Value) -> Vec<String> {
+    let mut out: Vec<String> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["arg"].as_str().is_some_and(|a| a.starts_with("harf:")))
+        .map(|b| {
+            let mask = b["modmask"].as_u64().unwrap_or(0);
+            let mods: Vec<&str> =
+                [(64, "SUPER"), (4, "CTRL"), (8, "ALT"), (1, "SHIFT")].iter().filter(|(bit, _)| mask & bit != 0).map(|(_, n)| *n).collect();
+            format!("keyword unbind {}, {}", mods.join(" "), b["key"].as_str().unwrap_or_default())
+        })
+        .collect();
+    out.dedup();
+    out
+}
+
 /// What else this key does, from Hyprland's list of binds.
 fn conflict(list: &Value, key: &Shortcut) -> Option<String> {
     list.as_array()?.iter().find_map(|b| {
@@ -445,7 +479,11 @@ fn run_hyprland(rx: &Receiver<Cmd>, again: Sender<Cmd>, on: &OnEvent, status: &O
         });
     }
     let is_lua = hyprland("eval harf_binds = harf_binds or {}").is_some_and(|r| r.trim() == "ok");
-    let escape = Shortcut { key: "Escape".into(), ..Default::default() };
+    if !is_lua && let Some(list) = hyprland("j/binds").and_then(|b| serde_json::from_str(&b).ok()) {
+        for c in leftovers(&list) {
+            hyprland(&c);
+        }
+    }
     let (mut wanted, mut esc) = (Wanted::default(), false);
     let mut bound: Vec<Shortcut> = Vec::new();
     while let Ok(cmd) = rx.recv() {
@@ -457,7 +495,7 @@ fn run_hyprland(rx: &Receiver<Cmd>, again: Sender<Cmd>, on: &OnEvent, status: &O
             Cmd::Again => bound.clear(),
             Cmd::Quit(done) => (wanted, esc, quit) = (Wanted::default(), false, Some(done)),
         }
-        let binds = binds(&wanted, esc.then_some(&escape));
+        let binds = binds(&wanted, esc);
         let mut error = None;
         let commands = if is_lua { vec![format!("eval {}", lua(&binds))] } else { keywords(&bound, &binds) };
         for c in commands {
@@ -548,7 +586,7 @@ fn run_sway(rx: &Receiver<Cmd>, again: Sender<Cmd>, status: &OnStatus) {
             None => bound.push(keys.replace("--no-repeat ", "")),
             e => error = e,
         };
-        if let Some(k) = &wanted.dictate {
+        for k in wanted.dictate.iter().flat_map(Shortcut::names) {
             bind(format!("--no-repeat {}", k.sway()), "key down");
             // Sway picks the release's command when the key goes down, and forgets it if another key joins.
             bind(format!("--release {}", k.sway()), "key up");
@@ -594,15 +632,31 @@ mod tests {
     }
 
     #[test]
+    fn cleans_up_after_a_crash() {
+        let list = serde_json::json!([
+            {"modmask": 0, "key": "F9", "dispatcher": "global", "arg": "harf:down"},
+            {"modmask": 0, "key": "F9", "dispatcher": "global", "arg": "harf:up"},
+            {"modmask": 65, "key": "v", "dispatcher": "global", "arg": "harf:paste-last"},
+            {"modmask": 64, "key": "q", "dispatcher": "killactive", "arg": ""},
+        ]);
+        assert_eq!(leftovers(&list), ["keyword unbind , F9", "keyword unbind SUPER SHIFT, v"]);
+    }
+    #[test]
+    fn right_alt_goes_by_two_names() {
+        let w = Wanted { dictate: Some("Right Alt".parse().unwrap()), paste_last: None };
+        let keys: Vec<String> = binds(&w, false).into_iter().map(|b| b.key.key).collect();
+        assert_eq!(keys, ["Alt_R", "Alt_R", "Alt_R", ALT_GR, ALT_GR, ALT_GR]);
+    }
+    #[test]
     fn hyprland_binds() {
         let w = Wanted { dictate: Some(s("Right Ctrl")), paste_last: Some(s("Super+Shift+V")) };
-        let code = lua(&binds(&w, None));
+        let code = lua(&binds(&w, false));
         assert!(code.contains(r#"hl.bind("CTRL + Control_R", hl.dsp.global("harf:down"), { ignore_mods = true, non_consuming = true, description = "Harf" })"#), "{code}");
         assert!(code.contains(r#"hl.dsp.global("harf:held"), { ignore_mods = true, non_consuming = true, long_press = true,"#));
         assert!(code.contains(r#"hl.bind("SUPER + SHIFT + v", hl.dsp.global("harf:paste-last")"#));
         let old = Wanted { dictate: Some(s("F9")), paste_last: None };
         assert_eq!(
-            keywords(&[s("F9")], &binds(&old, None)),
+            keywords(&[s("F9")], &binds(&old, false)),
             ["keyword unbind , F9", "keyword bindd , F9, Harf, global, harf:down", "keyword bindrtind , F9, Harf, global, harf:up"]
         );
     }

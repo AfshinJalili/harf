@@ -1,0 +1,31 @@
+{
+ "title": "More accurate than Whisper small. A fraction of the size.",
+ "note": "draft",
+ "most": 60,
+ "rows": [
+  {
+   "name": "Harf",
+   "wer": 8.5,
+   "size": "36 MB",
+   "us": true
+  },
+  {
+   "name": "Whisper large-v3-turbo",
+   "wer": 20,
+   "size": "1.6 GB",
+   "us": false
+  },
+  {
+   "name": "Whisper small",
+   "wer": 40,
+   "size": "480 MB",
+   "us": false
+  },
+  {
+   "name": "Whisper tiny",
+   "wer": 58,
+   "size": "75 MB",
+   "us": false
+  }
+ ]
+}

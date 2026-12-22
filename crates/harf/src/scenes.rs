@@ -258,7 +258,7 @@ pub fn run() {
             "done" => pill_state(Pill::Done { landed: Landed::Pasted, words: 9 }, "", ""),
             "copied" => pill_state(Pill::Done { landed: Landed::Copied, words: 9 }, "", ""),
             "silence" => pill_state(Pill::Nothing(Nothing::Silence), "", ""),
-            _ => pill_state(Pill::Failed(Failure::Network), "", ""),
+            _ => pill_state(Pill::Failed(Failure::Network, true), "", ""),
         };
         if matches!(s.pill, Pill::Listening { .. }) {
             s.bars.level(0.75, 0.35)

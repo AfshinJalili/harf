@@ -49,8 +49,12 @@ impl Hands for Real {
 /// How long an app gets to read the clipboard before the old one comes back. Electron is slow.
 const READ_TIME: Duration = Duration::from_millis(700);
 
+/// One at a time: a second paste would take the first one's text for what you had copied.
+static PASTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Err only when the text could be put nowhere at all; it's still in the history then.
 pub fn insert(hands: &dyn Hands, text: &str, s: &Settings) -> Result<Landed, String> {
+    let _one = PASTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if s.insert == Insert::Clipboard {
         return hands.copy(text, false).map(|()| Landed::Copied);
     }
@@ -59,7 +63,9 @@ pub fn insert(hands: &dyn Hands, text: &str, s: &Settings) -> Result<Landed, Str
     if window.as_ref().is_some_and(|w| w.id.is_empty()) {
         return hands.copy(text, false).map(|()| Landed::Copied);
     }
-    let old = s.restore_clipboard.then(|| hands.save()).flatten();
+    // Which app has the focus isn't known on every desktop. If it's a terminal, Ctrl+V does nothing there,
+    // so the text stays on the clipboard.
+    let old = (s.restore_clipboard && window.is_some()).then(|| hands.save()).flatten();
     let text = if s.trailing_space && !text.ends_with(char::is_whitespace) { format!("{text} ") } else { text.to_owned() };
     hands.copy(&text, old.is_some())?;
     let shift = window.is_some_and(|w| desktop::is_terminal(&w.class));

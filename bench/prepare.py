@@ -4,6 +4,8 @@
 Speech: the test sets of FLEURS (Google, CC BY 4.0), people reading Wikipedia sentences.
 data/fa.tsv, data/en.tsv    100 Persian and 100 English sentences, picked by a fixed seed
 data/switch.tsv             60 recordings that change language halfway, without a pause
+data/fresh.tsv              60 more of those, from sentences in none of the other lists. How Harf weighs the two
+                            languages was chosen on switch and inserted; these it had never seen
 data/inserted.tsv           40 recordings with a short sentence of the other language in the middle
 
 Nothing is left out for being hard: whole sentences, every speaker, also the very quiet ones."""
@@ -71,16 +73,22 @@ for code, lang in (("fa", "fa_ir"), ("en", "en_us")):
     rows[code] = all_
     tsv(f"{code}.tsv", all_[:100])
 
-out = []
-os.makedirs(os.path.join(DATA, "switch"), exist_ok=True)
-for k in range(60):
-    a, b = rows["fa"][k], rows["en"][k]
-    if k % 2 == 0:
-        a, b = b, a
-    path = os.path.join(DATA, "switch", f"{k}.wav")
-    write(path, trimmed(read(a[1])) + trimmed(read(b[1])))
-    out.append((f"switch-{k}", path, "fa+en", f"{a[3]} {b[3]}"))
-tsv("switch.tsv", out)
+
+
+def switches(name, first):
+    out = []
+    os.makedirs(os.path.join(DATA, name), exist_ok=True)
+    for k in range(60):
+        a, b = rows["fa"][first + k], rows["en"][first + k]
+        if k % 2 == 0:
+            a, b = b, a
+        path = os.path.join(DATA, name, f"{k}.wav")
+        write(path, trimmed(read(a[1])) + trimmed(read(b[1])))
+        out.append((f"{name}-{k}", path, "fa+en", f"{a[3]} {b[3]}"))
+    tsv(f"{name}.tsv", out)
+
+
+switches("switch", 0)
 
 short = {}
 for code, all_ in rows.items():
@@ -96,3 +104,7 @@ for k in range(40):
     write(path, x[0] + pause + y[0] + pause + z[0])
     out.append((f"inserted-{k}", path, "fa+en", f"{x[1]} {y[1]} {z[1]}"))
 tsv("inserted.tsv", out)
+
+used = {r[3] for code in rows for r in rows[code][:100]} | {text for clips in short.values() for _, text in clips}
+rows = {code: [r for r in all_ if r[3] not in used] for code, all_ in rows.items()}
+switches("fresh", 0)

@@ -30,6 +30,11 @@ pub fn desktop() -> Desktop {
     }
 }
 
+/// Whether shortcuts here come from the desktop's portal, which has no bare modifiers.
+pub fn portal() -> bool {
+    matches!(desktop(), Desktop::Wayland | Desktop::X11)
+}
+
 /// The focused window.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Window {

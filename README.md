@@ -53,7 +53,7 @@ It runs on your own computer, and it's at home in Persian, English, and both in 
 
 Then start **Harf** from your launcher. Five short steps later you're dictating.
 
-The installer puts Harf in `~/.local` without root, and `sh install.sh uninstall` takes it away again.
+The installer puts Harf in `~/.local` without root. The same line with `| sh -s uninstall` at the end takes it away again.
 
 ### Which desktops?
 
@@ -68,7 +68,7 @@ Harf was made and tested on Hyprland. It needs Wayland, and PipeWire or PulseAud
 
 ## Use it
 
-**Hold** your key while you talk, or **tap** it to start and tap again to finish. Both work without choosing. Escape throws the recording away.
+**Hold** your key while you talk, or **tap** it to start and tap again to finish. Both work without choosing. A bare modifier like Right Ctrl is for holding, so Ctrl+C stays Ctrl+C. Escape throws the recording away (on Hyprland and Sway; elsewhere it's `harf cancel`).
 
 The tray icon opens a panel with your last dictations. Click one to copy it.
 
@@ -102,7 +102,7 @@ The apps on screen are demo pages and the voice is synthetic. Harf itself is rec
 ## Your voice stays yours
 
 - On the local engine nothing leaves your computer. The only connection Harf makes is to download a speech model you asked for, and each download is checked against a known fingerprint.
-- On Gemini, your recording goes to Google with your key. If "Use the window's title" is on, so does the title of the window you're writing in.
+- On Gemini, your recording goes to Google with your key. So do your own words, and the name of the app and the title of the window you're writing in, for it to go by, unless you turn off "Tell it which window it's for".
 - No account, no telemetry, no analytics.
 - Your key is in a file only you can read. Recordings are deleted once they're written, unless you choose to keep them.
 

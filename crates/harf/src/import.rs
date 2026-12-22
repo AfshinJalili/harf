@@ -33,6 +33,9 @@ fn system_languages() -> Vec<String> {
 
 pub fn first_run(s: &mut Settings) {
     s.languages = system_languages();
+    if crate::platform::desktop::portal() {
+        s.shortcut = "Ctrl+Alt+Space".into();
+    }
     if let Some(key) = old("key").and_then(|k| k.lines().next().map(|l| l.trim().to_owned())).filter(|k| !k.is_empty()) {
         // It was in use there, so it's what this person wants here too.
         s.mode = Mode::Online;

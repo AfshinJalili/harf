@@ -56,7 +56,7 @@ fn stays(p: &Pill) -> Option<Duration> {
         Pill::Done { landed: Landed::Copied, .. } => 3200,
         Pill::Nothing(Nothing::Cancelled) => 700,
         Pill::Nothing(_) => 1600,
-        Pill::Failed(_) => 4200,
+        Pill::Failed(..) => 4200,
     }))
 }
 
@@ -136,19 +136,26 @@ impl Handle {
     }
 }
 
-fn failure(l: Lang, f: Failure) -> &'static str {
-    match f {
+/// `kept`: it's in the history.
+fn failure(l: Lang, f: Failure, kept: bool) -> String {
+    let what = match f {
         Failure::NoModel => {
             l.t("The speech model isn't here yet. Open Harf to get it.", "مدل گفتار هنوز نیست. حرف را باز کن و دریافتش کن.")
         }
         Failure::NoKey => l.t("Gemini needs your API key. Open Harf to add it.", "Gemini کلید API لازم دارد. حرف را باز کن و اضافه‌اش کن."),
         Failure::BadKey => l.t("Gemini refused the API key.", "Gemini کلید API را نپذیرفت."),
-        Failure::Quota => l.t("The API key's quota is used up. The recording is in History.", "سهمیه‌ی کلید تمام شده. صدا در تاریخچه است."),
-        Failure::Network => l.t("Gemini can't be reached. The recording is in History.", "Gemini در دسترس نیست. صدا در تاریخچه است."),
+        Failure::Quota => l.t("The API key's quota is used up.", "سهمیه‌ی کلید تمام شده."),
+        Failure::Network => l.t("Gemini can't be reached.", "Gemini در دسترس نیست."),
         Failure::NoMicrophone => l.t("The microphone can't be opened.", "میکروفون باز نمی‌شود."),
-        Failure::CantCopy => l.t("Couldn't paste it. It's in History.", "نشد بچسبانم. در تاریخچه هست."),
-        Failure::Other => l.t("That didn't work. The recording is in History.", "نشد. صدا در تاریخچه است."),
-    }
+        Failure::CantCopy => l.t("Couldn't paste it.", "نشد بچسبانم."),
+        Failure::Other => l.t("That didn't work.", "نشد."),
+    };
+    let where_ = match f {
+        _ if !kept => "",
+        Failure::CantCopy => l.t(" It's in History.", " در تاریخچه هست."),
+        _ => l.t(" The recording is in History.", " صدا در تاریخچه است."),
+    };
+    format!("{what}{where_}")
 }
 
 pub fn view(s: &State, _: &mut Cx<State>) -> El {
@@ -200,7 +207,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
                 (&icons::MIC, soft, l.t("Too short. Hold the key while you talk.", "خیلی کوتاه بود. موقع حرف زدن کلید را نگه دار.").into())
             }
             Pill::Nothing(Nothing::Silence) => (&icons::MIC, soft, l.t("Didn't hear anything", "چیزی نشنیدم").into()),
-            Pill::Failed(f) => (&icons::ALERT, hex(0xF2_8B7D), failure(l, *f).into()),
+            Pill::Failed(f, kept) => (&icons::ALERT, hex(0xF2_8B7D), failure(l, *f, *kept)),
             _ => (&icons::CHECK, soft, String::new()),
         };
         lead = icon(glyph, 18.0).color(ink);

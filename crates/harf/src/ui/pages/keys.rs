@@ -81,21 +81,18 @@ pub fn view(s: &Ui, k: &Kit) -> El {
                 s.change(|x| x.paste_last_shortcut.clear())
             }))
     };
-    parts.push(group(
-        k,
-        "more",
-        None,
-        vec![
-            setting(k, "paste-last", l.t("Paste the last dictation again", "چسباندن دوباره‌ی آخرین دیکته"), "", again),
-            setting(
-                k,
-                "cancel",
-                l.t("Cancel", "لغو"),
-                l.t("While recording, throws the dictation away.", "هنگام ضبط، دیکته را دور می‌اندازد."),
-                caps(k, "Esc"),
-            ),
-        ],
-    ));
+    let mut more = vec![setting(k, "paste-last", l.t("Paste the last dictation again", "چسباندن دوباره‌ی آخرین دیکته"), "", again)];
+    // Taking Escape from every app for a moment is something only Harf's own binds can do.
+    if s.shortcuts.how == How::Bound {
+        more.push(setting(
+            k,
+            "cancel",
+            l.t("Cancel", "لغو"),
+            l.t("While recording, throws the dictation away.", "هنگام ضبط، دیکته را دور می‌اندازد."),
+            caps(k, "Esc"),
+        ));
+    }
+    parts.push(group(k, "more", None, more));
     let command = |c: &'static str, what: &'static str| {
         row()
             .key(c)
@@ -134,6 +131,9 @@ fn recording(s: &Ui, k: &Kit) -> El {
     let note = match s.recorder_error {
         Some(Bad::Bare) => {
             Some(l.t("Add Ctrl, Alt or Super: this key is for typing.", "کلید Ctrl یا Alt یا Super را هم بزن؛ این کلید برای تایپ است."))
+        }
+        Some(Bad::Alone) => {
+            Some(l.t("Here it takes another key too, like Ctrl+Alt+Space.", "اینجا کلید دیگری هم لازم دارد، مثل Ctrl+Alt+Space."))
         }
         Some(Bad::Unknown) => Some(l.t("That key can't be used.", "این کلید قابل استفاده نیست.")),
         None => None,
