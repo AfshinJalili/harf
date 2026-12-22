@@ -1,7 +1,9 @@
 //! Is everything there that Harf needs? For the About page and `harf doctor`.
 
+use std::time::Duration;
+
 use harf_core::settings::{self, Mode, Settings};
-use harf_core::{engine, models};
+use harf_core::{engine, ipc, models};
 
 use crate::platform::{desktop, keyboard, mic};
 
@@ -50,6 +52,19 @@ pub fn checks() -> Vec<Check> {
         }
     }
 
+    // Only the running Harf knows how its shortcut fared.
+    let (state, what) = match ipc::ask(&ipc::Request::Status, Duration::from_secs(3)).map(|r| r.data["shortcut"].clone()) {
+        None => (State::Note, "Harf isn't running.".into()),
+        Some(x) => match (x["error"].as_str(), x["conflict"].as_str(), x["how"].as_str()) {
+            (Some(e), ..) => (State::Bad, format!("{}: {e}", s.shortcut)),
+            (_, Some(c), _) => (State::Note, format!("{} also does \"{c}\".", s.shortcut)),
+            (.., Some("by hand")) => (State::Note, "Bind \"harf toggle\" in your desktop's keyboard settings.".into()),
+            (.., Some("portal")) => (State::Good, "Set by your desktop.".into()),
+            _ => (State::Good, s.shortcut.clone()),
+        },
+    };
+    add("shortcut", ("Shortcut", "کلید میان‌بر"), state, what);
+
     let missing = models::missing(&models::dir(), &s.languages);
     let names: Vec<&str> = models::pick(&s.languages).iter().map(|(m, _)| m.id).collect();
     let (state, what) = if missing.is_empty() {
@@ -77,13 +92,16 @@ pub fn checks() -> Vec<Check> {
 
 /// Prints the checks; false if something is wrong.
 pub fn print() -> bool {
+    use std::io::IsTerminal;
+    let colours = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
     let checks = checks();
     for c in &checks {
-        let sign = match c.state {
-            State::Good => "\x1b[32m✓\x1b[0m",
-            State::Note => "\x1b[33m!\x1b[0m",
-            State::Bad => "\x1b[31m✗\x1b[0m",
+        let (sign, colour) = match c.state {
+            State::Good => ("✓", 32),
+            State::Note => ("!", 33),
+            State::Bad => ("✗", 31),
         };
+        let sign = if colours { format!("\x1b[{colour}m{sign}\x1b[0m") } else { sign.into() };
         println!("{sign} {:<14} {}", c.name.0, c.what);
     }
     checks.iter().all(|c| c.state != State::Bad)

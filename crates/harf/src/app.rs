@@ -35,6 +35,7 @@ pub fn spec(init: fn() -> Ui) -> AppSpec<Ui> {
 
 /// What the parts of the app need of each other.
 struct Hub {
+    shortcuts: Arc<Mutex<Status>>,
     ctl: Sender<Msg>,
     window: AppHandle<Ui>,
     panel: OverlayHandle<panel::State>,
@@ -153,6 +154,7 @@ pub fn run(background: bool, page: Option<String>) {
 
     let icon: Arc<Mutex<Option<tray::Icon>>> = Arc::default();
     let hub: Arc<Mutex<Option<Arc<Hub>>>> = Arc::default();
+    let hub_status = status.clone();
     let portal = Portal { window: window.clone(), status, tx: early.clone(), bound: Mutex::default() };
     let news = {
         let (pill, window, panel, icon, shortcuts, hub) =
@@ -275,7 +277,13 @@ pub fn run(background: bool, page: Option<String>) {
             }
         });
     }
-    let shared = Arc::new(Hub { ctl: ctl.clone(), window: window.clone(), panel: panel.clone(), panel_open: panel_open.clone() });
+    let shared = Arc::new(Hub {
+        shortcuts: hub_status,
+        ctl: ctl.clone(),
+        window: window.clone(),
+        panel: panel.clone(),
+        panel_open: panel_open.clone(),
+    });
     *hub.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(shared.clone());
     {
         let (ctl, hub, own, open) = (ctl.clone(), shared.clone(), panel.clone(), panel_open);
@@ -330,9 +338,19 @@ fn serve(listener: std::os::unix::net::UnixListener, hub: Arc<Hub>) {
                     Response::ok()
                 }
                 r => {
+                    let status = matches!(r, Request::Status);
                     let (tx, rx) = channel();
                     let _ = hub.ctl.send(Msg::Ask(r, tx));
-                    rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| Response::error("Harf is busy"))
+                    let mut answer = rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| Response::error("Harf is busy"));
+                    if status && answer.data.is_object() {
+                        let s = hub.shortcuts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                        answer.data["shortcut"] = serde_json::json!({
+                            "how": match s.how { How::Bound => "bound", How::Portal => "portal", How::ByHand => "by hand" },
+                            "conflict": s.conflict,
+                            "error": s.error,
+                        });
+                    }
+                    answer
                 }
             });
         }

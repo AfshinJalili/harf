@@ -5,6 +5,7 @@ use rune::{El, TextEdit, col, el, row, text};
 use rune_kit::{ButtonVariant, Kit, TextArea};
 
 use crate::dictation::Doing;
+use crate::gesture::Kind;
 
 use crate::ui::mark::meter;
 use crate::ui::parts::{button, caps, card, label, page, segments};
@@ -31,7 +32,8 @@ fn hero(s: &Ui, k: &Kit) -> El {
             .child(caps(k, &s.settings.shortcut))
             .child(text(b.to_owned()).font(k.ty.body).color(k.c.text_base))
     };
-    let alone = s.settings.shortcut.parse::<crate::platform::shortcuts::Shortcut>().is_ok_and(|x| x.alone());
+    let kind = s.settings.shortcut.parse::<crate::platform::shortcuts::Shortcut>().map_or(Kind::Key, |x| x.kind());
+    let tap = kind == Kind::TappedModifier || (kind == Kind::Key && s.settings.trigger == Trigger::Tap);
     let what = if !s.ready() {
         let (words, to) = match s.settings.mode {
             Mode::Local => (l.t("The speech model isn't here yet.", "مدل گفتار هنوز اینجا نیست."), l.t("Get it", "دریافت")),
@@ -52,14 +54,12 @@ fn hero(s: &Ui, k: &Kit) -> El {
             .child(text(l.t("Dictation is switched off.", "دیکته خاموش است.")).font(k.ty.body).color(k.c.text_base))
             .child(button(k, "on", l.t("Switch on", "روشن کن"), ButtonVariant::Contrast, |s, _| s.change(|x| x.enabled = true)))
     } else {
-        match (s.doing, s.settings.trigger) {
+        match (s.doing, tap) {
             (Doing::Recording, _) => {
                 row().key("now").child(text(l.t("Listening…", "می‌شنوم…")).font(k.ty.body_medium).color(k.c.text_accent))
             }
             (Doing::Working, _) => row().key("now").child(text(l.t("Writing…", "می‌نویسم…")).font(k.ty.body_medium).color(k.c.text_accent)),
-            (_, Trigger::Tap) if !alone => {
-                line(l.t("Press", "کلید"), l.t("to start, and again to finish.", "را بزن تا شروع شود و دوباره بزن تا تمام شود."))
-            }
+            (_, true) => line(l.t("Press", "کلید"), l.t("to start, and again to finish.", "را بزن تا شروع شود و دوباره بزن تا تمام شود.")),
             _ => line(l.t("Hold", "کلید"), l.t("and talk. Let go when you're done.", "را نگه دار و حرف بزن. وقتی تمام شد رها کن.")),
         }
     };

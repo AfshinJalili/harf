@@ -55,5 +55,5 @@ flowchart LR
 | | Shortcut | Pasting |
 | --- | --- | --- |
 | Hyprland | bound at runtime, bare modifiers too | yes |
-| Sway | bound at runtime over its socket | yes |
+| Sway | bound at runtime over its socket. It never says when a bare modifier is let go after another key joined, so those are tapped | yes |
 | others | the GlobalShortcuts portal, if the desktop has it | text goes to the clipboard where there's no virtual keyboard |

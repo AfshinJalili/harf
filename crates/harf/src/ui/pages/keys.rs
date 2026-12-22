@@ -4,6 +4,7 @@ use harf_core::settings::Trigger;
 use rune::{El, Key, col, el, icon, row, text};
 use rune_kit::{ButtonVariant, Kit};
 
+use crate::gesture::Kind;
 use crate::platform::shortcuts::{Bad, How, Shortcut};
 use crate::ui::icons;
 use crate::ui::parts::{button, caps, card, group, page, segments, setting};
@@ -157,18 +158,25 @@ pub fn dictate(s: &Ui, k: &Kit) -> El {
             |s, _| s.record(Recorder::Dictate),
         ))
     };
-    let alone = s.settings.shortcut.parse::<Shortcut>().is_ok_and(|x| x.alone());
+    let kind = s.settings.shortcut.parse::<Shortcut>().map_or(Kind::Key, |x| x.kind());
     let mut rows = vec![setting(k, "dictate", l.t("Dictate", "دیکته"), "", control)];
     let how = l.t("How it works", "روش کار");
-    if alone {
+    if kind != Kind::Key {
         rows.push(setting(
             k,
             "how",
             how,
-            l.t(
-                "Hold it and talk. It still works in other shortcuts, like Ctrl+C.",
-                "نگهش دار و حرف بزن. در میان‌برهای دیگر مثل Ctrl+C هم مثل قبل کار می‌کند.",
-            ),
+            if kind == Kind::TappedModifier {
+                l.t(
+                    "Tap it to start, and again to finish. To hold a key instead, choose one like F9.",
+                    "یک بار بزن تا شروع شود و دوباره بزن تا تمام شود. برای نگه داشتن، کلیدی مثل F9 انتخاب کن.",
+                )
+            } else {
+                l.t(
+                    "Hold it and talk. It still works in other shortcuts, like Ctrl+C.",
+                    "نگهش دار و حرف بزن. در میان‌برهای دیگر مثل Ctrl+C هم مثل قبل کار می‌کند.",
+                )
+            },
             el(),
         ));
     } else {

@@ -1,4 +1,4 @@
-# Builds the packages against an old enough glibc (2.36) for Debian 12, Ubuntu 23.04, Fedora 37
+# Builds the packages against an old enough glibc for Debian 12, Ubuntu 22.04, Fedora 36
 # and everything newer.
 FROM debian:12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \

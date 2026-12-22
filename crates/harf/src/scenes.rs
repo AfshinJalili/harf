@@ -80,6 +80,7 @@ fn filled() -> Ui {
     s.checks = Some(vec![
         ok("desktop", "Desktop", "میزکار", "Hyprland"),
         ok("microphone", "Microphone", "میکروفون", "Built-in Audio"),
+        ok("shortcut", "Shortcut", "کلید میان‌بر", "Right Ctrl"),
         ok("model", "Speech model", "مدل گفتار", "en-fa"),
     ]);
     s

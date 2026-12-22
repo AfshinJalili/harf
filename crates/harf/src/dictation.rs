@@ -16,7 +16,7 @@ use harf_core::settings::{self, Mode, Settings};
 use harf_core::{log, stats::Stats, tidy, words};
 use serde_json::json;
 
-use crate::gesture::{Gesture, Input, Order};
+use crate::gesture::{Gesture, Input, Kind, Order};
 use crate::insert::{Hands, Landed, insert};
 use crate::platform::mic::{self, Mic};
 use crate::platform::shortcuts::Shortcut;
@@ -178,7 +178,7 @@ pub struct Controller {
     tx: Sender<Msg>,
     parts: Arc<Parts>,
     settings: Arc<Settings>,
-    alone: bool,
+    kind: Kind,
     gesture: Gesture,
     recording: Option<Recording>,
     serial: u64,
@@ -199,7 +199,7 @@ impl Controller {
             rx,
             tx: tx.clone(),
             parts: Arc::new(parts),
-            alone: false,
+            kind: Kind::default(),
             settings: Arc::new(Settings::default()),
             gesture: Gesture::default(),
             recording: None,
@@ -236,7 +236,7 @@ impl Controller {
     }
 
     fn take(&mut self, s: Settings) {
-        self.alone = s.shortcut.parse::<Shortcut>().is_ok_and(|k| k.alone());
+        self.kind = s.shortcut.parse::<Shortcut>().map_or(Kind::Key, |k| k.kind());
         let load = s.set_up
             && (s.mode == Mode::Local || s.fall_back)
             && (self.settings.languages != s.languages || !self.settings.set_up || self.settings.mode != s.mode);
@@ -305,7 +305,7 @@ impl Controller {
         recording.into_iter().chain(self.holds_at()).min()
     }
     fn holds_at(&self) -> Option<Instant> {
-        self.gesture.holds_at().filter(|_| !self.parts.tells_holds)
+        self.gesture.holds_at(self.kind).filter(|_| !self.parts.tells_holds)
     }
     fn due(&mut self, now: Instant) {
         if self.holds_at().is_some_and(|at| now >= at) {
@@ -328,7 +328,7 @@ impl Controller {
     }
 
     fn key(&mut self, input: Input) {
-        let order = self.gesture.step(input, self.settings.trigger, self.alone, Instant::now());
+        let order = self.gesture.step(input, self.settings.trigger, self.kind, Instant::now());
         let latched = matches!(self.recording, Some(Recording { talk: Some(_), .. })) && order.is_none() && input == Input::Up;
         match order {
             Some(Order::Arm) => self.arm(),
@@ -336,6 +336,8 @@ impl Controller {
             Some(Order::Start) => {
                 if self.begin().is_err() {
                     self.gesture.reset();
+                } else if self.kind == Kind::TappedModifier {
+                    self.news(News::Pill(Pill::Listening { online: self.online(), latched: true }));
                 }
             }
             Some(Order::Stop) => self.stop(),

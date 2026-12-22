@@ -1,0 +1,125 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/lockup-both-color-dark.svg">
+  <img src="brand/lockup-both-color.svg" alt="Harf, حرف" width="380">
+</picture>
+
+### Speak. It's written.
+
+Hold a key in any app on Linux, talk, and let go. Harf writes what you said where your cursor is.
+It runs on your own computer, and it's at home in Persian, English, and both in one sentence.
+
+[Install](#install) · [Watch it](#watch-it) · [How good is it?](#how-good-is-it) · [فارسی](README.fa.md)
+
+[![Harf writing a message in English and Persian](docs/video/demo.webp)](docs/video/demo.mp4)
+
+<sub>The real app, working offline. [The full demo with sound](docs/video/demo.mp4) is 55 seconds.</sub>
+
+</div>
+
+## What it does
+
+- **Writes in any app.** Mail, chat, editor, terminal. Your clipboard is put back afterwards.
+- **Works without the internet.** Speech is recognized on your computer by [tinyasr](https://github.com/dkaraush/tinyasr), the recognizer Telegram uses on phones. 73 languages, about 30 to 45 MB each.
+- **Or uses Gemini.** With your own API key: live transcription, then a cleanup that fixes slips and gets names right. If Gemini can't be reached, the local engine takes over.
+- **Follows you from one language to another.** Say half the sentence in English and half in Persian. Harf hears the change and writes each in its own script.
+- **Shows the words while you talk,** in a small pill that never takes the focus.
+- **Keeps what you said.** A searchable history, on your computer only. If something fails, the recording is kept and you can try again.
+- **Learns your words.** Names and terms, spelled your way, on both engines.
+- **Knows how to write.** Say "new line" or "نقطه سر خط". Persian half-spaces, Persian or Latin digits, filler words taken out.
+- **Changes per app.** Gemini in the editor, local in the chat, off in the password manager.
+
+<table>
+  <tr>
+    <td><img src="docs/images/home.png" alt="Home: the shortcut, a field to try it, and your numbers"></td>
+    <td><img src="docs/images/history.png" alt="History: every dictation, with its app and length"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/speech.png" alt="Speech: on this computer or Gemini, and your languages"></td>
+    <td><img src="docs/images/home-fa.png" alt="The whole interface in Persian, from right to left"></td>
+  </tr>
+</table>
+
+## Install
+
+| | |
+| --- | --- |
+| **Any distribution** | `curl -fsSL https://github.com/AfshinJalili/harf/releases/latest/download/install.sh \| sh` |
+| **Arch, Omarchy** | `yay -S harf-bin` |
+| **Debian 12, Ubuntu 22.04 and newer** | [`harf_1.0.0_amd64.deb`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo apt install ./harf_1.0.0_amd64.deb` |
+| **Fedora, openSUSE** | [`harf-1.0.0-1.x86_64.rpm`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo dnf install ./harf-1.0.0-1.x86_64.rpm` |
+| **Without installing** | [`Harf-1.0.0-x86_64.AppImage`](https://github.com/AfshinJalili/harf/releases/latest) |
+
+Then start **Harf** from your launcher. Five short steps later you're dictating.
+
+The installer puts Harf in `~/.local` without root, and `sh install.sh uninstall` takes it away again.
+
+### Which desktops?
+
+| Desktop | Shortcut | Writes at the cursor |
+| --- | --- | --- |
+| **Hyprland** | any key, Right Ctrl alone too | yes |
+| **Sway** | any key; a bare modifier like Right Ctrl is tapped, not held | yes |
+| KDE Plasma, GNOME 48 and newer | asked for through the desktop's portal | on the clipboard, you press Ctrl+V |
+| Others | bind `harf toggle` yourself | on the clipboard, you press Ctrl+V |
+
+Harf was made and tested on Hyprland. It needs Wayland, and PipeWire or PulseAudio.
+
+## Use it
+
+**Hold** your key while you talk, or **tap** it to start and tap again to finish. Both work without choosing. Escape throws the recording away.
+
+The tray icon opens a panel with your last dictations. Click one to copy it.
+
+Everything also works from a terminal or your own key bindings:
+
+```sh
+harf toggle                       # start, or stop and write
+harf transcribe talk.wav          # write what's said in a recording
+harf history proposal             # find that thing you said last week
+harf words add "Hyprland = hyper land"
+harf doctor                       # check the desktop, microphone, shortcut and models
+```
+
+`harf help` lists the rest.
+
+## How good is it?
+
+BENCH
+
+## Watch it
+
+| | |
+| --- | --- |
+| [![Demo](docs/video/demo-poster.jpg)](docs/video/demo.mp4) | [![Film](docs/video/promo-poster.jpg)](docs/video/promo.mp4) |
+| **[The demo](docs/video/demo.mp4)**, 1 min: a mail, a chat, a commit message, and the app itself | **[The film](docs/video/promo.mp4)**, 40 s, also [upright](docs/video/promo-vertical.mp4) |
+| [![Setup](docs/video/setup-poster.jpg)](docs/video/setup.mp4) | [![Two languages](docs/video/switch-poster.jpg)](docs/video/switch.mp4) |
+| **[From nothing to the first dictation](docs/video/setup.mp4)**, 40 s | **[Two languages, one sentence](docs/video/switch.mp4)**, 10 s |
+
+The apps on screen are demo pages and the voice is synthetic. Harf itself is recorded as it is, in real time.
+
+## Your voice stays yours
+
+- On the local engine nothing leaves your computer. The only connection Harf makes is to download a speech model you asked for, and each download is checked against a known fingerprint.
+- On Gemini, your recording goes to Google with your key. If "Use the window's title" is on, so does the title of the window you're writing in.
+- No account, no telemetry, no analytics.
+- Your key is in a file only you can read. Recordings are deleted once they're written, unless you choose to keep them.
+
+## Build it
+
+```sh
+sudo pacman -S rust clang cmake libpulse     # or your distribution's names for them
+git clone https://github.com/AfshinJalili/harf && cd harf
+cargo run --release -p harf
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rest, and [docs/architecture.md](docs/architecture.md) explains how it works and why.
+
+## Thanks
+
+To [tinyasr](https://github.com/dkaraush/tinyasr) for speech recognition this good in 30 MB, to [Rune](https://github.com/anomalyco/rune) for the interface, to [Hex](https://github.com/anomalyco/hex) for showing how good dictation can feel, and to [Vazirmatn](https://github.com/rastikerdar/vazirmatn) and [Inter](https://rsms.me/inter/) for the letters.
+
+حرف (*harf*) means both "speech" and "letter".
+
+[GPL-3.0-or-later](LICENSE). [What Harf is built on](THIRD_PARTY.md).

@@ -23,7 +23,7 @@ use wayland_protocols_hyprland::global_shortcuts::v1::client::{
 };
 
 use super::desktop::{self, Desktop, hyprland, sway};
-use crate::gesture::Input;
+use crate::gesture::{Input, Kind};
 
 /// A key with its modifiers, as people write it: `Right Ctrl`, `F9`, `Super+D`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -153,6 +153,14 @@ impl Shortcut {
     /// Whether it's a modifier key by itself.
     pub fn alone(&self) -> bool {
         self.modifier().is_some()
+    }
+    /// How it works on this desktop.
+    pub fn kind(&self) -> Kind {
+        match (self.alone(), desktop::desktop()) {
+            (false, _) => Kind::Key,
+            (true, Desktop::Sway) => Kind::TappedModifier,
+            (true, _) => Kind::Modifier,
+        }
     }
     /// `SUPER + SHIFT + d`, with `sep` between. Hyprland names a lone modifier with itself held.
     fn hyprland(&self, sep: &str) -> (String, String) {
@@ -357,7 +365,8 @@ fn binds<'a>(w: &'a Wanted, escape: Option<&'a Shortcut>) -> Vec<Bind<'a>> {
         out.push(Bind { key, global: "paste-last", options: &[] });
     }
     if let Some(key) = escape {
-        out.push(Bind { key, global: "cancel", options: &[] });
+        // Also while the shortcut's own modifiers are down.
+        out.push(Bind { key, global: "cancel", options: &["ignore_mods"] });
     }
     out
 }
@@ -500,14 +509,36 @@ fn run_sway(rx: &Receiver<Cmd>, again: Sender<Cmd>, status: &OnStatus) {
             })
             .unwrap_or(Some("Sway didn't answer".into()))
     };
+    let escape = |on: bool, w: &Wanted| {
+        // Also while the shortcut's own modifiers are down.
+        let held = w.dictate.as_ref().map(|k| Shortcut { key: "Escape".into(), ..k.clone() }.sway());
+        for keys in std::iter::once("Escape".to_owned()).chain(held.filter(|k| k != "Escape")) {
+            run(&if on { format!("bindsym {keys} exec '{me}' cancel") } else { format!("unbindsym {keys}") });
+        }
+    };
     while let Ok(cmd) = rx.recv() {
         let mut quit = None;
         match cmd {
             Cmd::Want(w) => wanted = w,
-            Cmd::Escape(on) if on == esc => continue,
-            Cmd::Escape(on) => esc = on,
-            Cmd::Again => bound.clear(),
-            Cmd::Quit(done) => (wanted, esc, quit) = (Wanted::default(), false, Some(done)),
+            // By itself: the dictation key may be down right now, and Sway crashes when the binding of a
+            // key that's down goes away.
+            Cmd::Escape(on) => {
+                if on != esc {
+                    escape(on, &wanted);
+                }
+                esc = on;
+                continue;
+            }
+            Cmd::Again => {
+                bound.clear();
+                esc = false;
+            }
+            Cmd::Quit(done) => {
+                if esc {
+                    escape(false, &wanted);
+                }
+                (wanted, quit) = (Wanted::default(), Some(done));
+            }
         }
         for b in bound.drain(..) {
             run(&format!("unbindsym {b}"));
@@ -519,21 +550,11 @@ fn run_sway(rx: &Receiver<Cmd>, again: Sender<Cmd>, status: &OnStatus) {
         };
         if let Some(k) = &wanted.dictate {
             bind(format!("--no-repeat {}", k.sway()), "key down");
-            // Releasing a modifier happens with that modifier still held.
-            let mods = match k.key.as_str() {
-                "Control_R" | "Control_L" => "Ctrl+",
-                "Alt_R" | "Alt_L" => "Mod1+",
-                "Shift_R" => "Shift+",
-                "Super_R" | "Super_L" => "Mod4+",
-                _ => "",
-            };
-            bind(format!("--release {mods}{}", k.sway()), "key up");
+            // Sway picks the release's command when the key goes down, and forgets it if another key joins.
+            bind(format!("--release {}", k.sway()), "key up");
         }
         if let Some(k) = &wanted.paste_last {
             bind(format!("--no-repeat {}", k.sway()), "paste-last");
-        }
-        if esc {
-            bind("Escape".into(), "cancel");
         }
         if let Some(done) = quit {
             let _ = done.send(());
