@@ -1,0 +1,24 @@
+[package]
+name = "harf-core"
+description = "Harf's engines, text tidying, words, history and settings, without any window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tinyasr = { path = "../../vendor/tinyasr" }
+flate2 = "1"
+sha2 = "0.10"
+base64 = "0.22"
+libc = "0.2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1"
+tungstenite = { version = "0.27", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+[dev-dependencies]
+tempfile = "3"

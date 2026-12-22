@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["crates/harf-core", "crates/harf"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.99"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/AfshinJalili/harf"
+
+[workspace.dependencies]
+harf-core = { path = "crates/harf-core" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# The recognizer is unusable without optimization, so it's optimized in debug builds too.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

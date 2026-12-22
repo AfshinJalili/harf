@@ -1,0 +1,7 @@
+/target
+/dist
+/.scratch
+*.pkg.tar.*
+/bench/data
+/video/node_modules
+/video/out
