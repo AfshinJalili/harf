@@ -95,6 +95,10 @@ impl Gesture {
     pub fn latch(&mut self) {
         self.0 = State::Latched;
     }
+    /// A modifier is down and it isn't clear yet what for.
+    pub fn undecided(&self) -> bool {
+        matches!(self.0, State::Maybe(_))
+    }
     /// When a modifier held since then counts as held, if nobody says so first.
     pub fn holds_at(&self, kind: Kind) -> Option<Instant> {
         match self.0 {

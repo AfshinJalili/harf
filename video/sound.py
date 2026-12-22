@@ -41,6 +41,12 @@ def voice(heard, original=None):
     return out
 
 
+def blur(s, window):
+    """np.convolve(s, window, "same"), but by FFT: the direct way takes minutes."""
+    n = 1 << int(np.ceil(np.log2(len(s) + len(window))))
+    return np.fft.irfft(np.fft.rfft(s, n) * np.fft.rfft(window, n), n)[(len(window) - 1) // 2:][:len(s)]
+
+
 def mix(length, voices, chirps, music, out, music_gain=.5, duck=.30):
     """voices: [(t, samples)], chirps: [(t, kind)]"""
     n = int(length * R)
@@ -56,8 +62,8 @@ def mix(length, voices, chirps, music, out, music_gain=.5, duck=.30):
         bleeps[i:i + len(s)] += s * .8
     # The music steps back while someone talks.
     win = int(.35 * R)
-    talk = np.convolve(np.abs(speech), np.ones(win) / win, "same") > .004
-    level = np.convolve(np.where(talk, duck, 1.0), np.hanning(win) / np.hanning(win).sum(), "same")
+    talk = blur(np.abs(speech), np.ones(win) / win) > .004
+    level = blur(np.where(talk, duck, 1.0), np.hanning(win) / np.hanning(win).sum())
     raw = subprocess.run(["ffmpeg", "-v", "error", "-stream_loop", "-1", "-i", music, "-t", str(length), "-f", "f32le", "-ac", "2", "-ar", str(R), "-"], capture_output=True, check=True).stdout
     m = np.zeros((n, 2))
     a = np.frombuffer(raw, np.float32).reshape(-1, 2)[:n]

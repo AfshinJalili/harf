@@ -16,7 +16,7 @@ use harf_core::settings::{self, Mode, Settings};
 use harf_core::{log, stats::Stats, tidy, words};
 use serde_json::json;
 
-use crate::gesture::{Gesture, Input, Kind, Order};
+use crate::gesture::{Gesture, HOLD, Input, Kind, Order};
 use crate::insert::{Hands, Landed, insert};
 use crate::platform::mic::{self, Mic};
 use crate::platform::shortcuts::Shortcut;
@@ -115,6 +115,8 @@ pub enum Msg {
     Mic(u64, mic::Heard),
     /// New settings, already saved.
     Settings(Settings),
+    /// A paste is about to press its keys.
+    Pasting,
     /// A finishing dictation is done.
     Finished,
     Quit,
@@ -191,6 +193,9 @@ pub struct Controller {
     /// History entries being transcribed again.
     retrying: Arc<Mutex<Vec<String>>>,
     newest: u64,
+    pasting: Option<Instant>,
+    /// Whether Escape is ours, and whether it should be.
+    escape: (bool, bool),
     /// The dictation the pill belongs to: an older one still being written doesn't cover it.
     on_screen: Arc<AtomicU64>,
 }
@@ -212,6 +217,8 @@ impl Controller {
             cancelled: Arc::default(),
             retrying: Arc::default(),
             newest: 0,
+            pasting: None,
+            escape: (false, false),
             on_screen: Arc::default(),
         };
         me.take(settings);
@@ -284,6 +291,7 @@ impl Controller {
                 }
                 Msg::Mic(serial, heard) => self.hear(serial, heard),
                 Msg::Settings(s) => self.take(s),
+                Msg::Pasting => self.pasting = Some(Instant::now()),
                 Msg::Finished => {
                     self.finishing -= 1;
                     self.tell_doing();
@@ -311,9 +319,19 @@ impl Controller {
         recording.into_iter().chain(self.holds_at()).min()
     }
     fn holds_at(&self) -> Option<Instant> {
-        self.gesture.holds_at(self.kind).filter(|_| !self.parts.tells_holds)
+        // The desktop doesn't say so when a paste's keys came in between: to it, that was a shortcut.
+        let paste = |at: Instant| self.pasting.is_some_and(|p| p <= at && p + HOLD + Duration::from_millis(100) > at);
+        self.gesture.holds_at(self.kind).filter(|at| !self.parts.tells_holds || paste(*at))
     }
     fn due(&mut self, now: Instant) {
+        self.timers(now);
+        // Hyprland forgets how long a key has been held when a bind changes, so Escape waits for that.
+        if self.escape.0 != self.escape.1 && !self.gesture.undecided() {
+            self.escape.0 = self.escape.1;
+            (self.parts.escape)(self.escape.1);
+        }
+    }
+    fn timers(&mut self, now: Instant) {
         if self.holds_at().is_some_and(|at| now >= at) {
             self.key(Input::Held);
         }
@@ -434,7 +452,7 @@ impl Controller {
         live.push(&r.pcm);
         log!("recording, {}, {} ms of audio already there", if online { "online" } else { "local" }, r.pcm.len() * 1000 / RATE);
         r.talk = Some(Talk { job, live, begun_ms: harf_core::paths::now_ms(), begun: Instant::now(), ends: None });
-        (self.parts.escape)(true);
+        self.escape.1 = true;
         self.play(Sound::Start);
         self.news(News::Words { text: String::new(), tail: String::new() });
         self.news(News::Pill(Pill::Listening { online, latched: false }));
@@ -477,8 +495,8 @@ impl Controller {
     }
 
     /// After every recording, however it ended.
-    fn ended(&self) {
-        (self.parts.escape)(false);
+    fn ended(&mut self) {
+        self.escape.1 = false;
         if self.settings.pause_media {
             std::thread::spawn(crate::platform::media::resume);
         }
@@ -530,7 +548,11 @@ impl Controller {
         // Another dictation may be on screen by the time this one is done.
         std::thread::spawn(move || {
             let is_cancelled = || lock(&cancelled).contains(&me);
-            let pill = complete(&parts, talk, &pcm, &is_cancelled, || turns.wait(me));
+            let my_turn = || {
+                turns.wait(me);
+                let _ = tx.send(Msg::Pasting);
+            };
+            let pill = complete(&parts, talk, &pcm, &is_cancelled, my_turn);
             turns.leave(me);
             lock(&cancelled).retain(|c| *c != me);
             if screen.load(Ordering::Relaxed) == me {
@@ -547,11 +569,12 @@ impl Controller {
         }
     }
     fn paste(&self, e: Entry) -> Response {
-        let (parts, settings, turns) = (self.parts.clone(), self.settings.clone(), self.turns.clone());
+        let (parts, settings, turns, tx) = (self.parts.clone(), self.settings.clone(), self.turns.clone(), self.tx.clone());
         std::thread::spawn(move || {
             // The shortcut's own keys may still be down.
             std::thread::sleep(Duration::from_millis(180));
             turns.wait(0);
+            let _ = tx.send(Msg::Pasting);
             match insert(&*parts.hands, &e.text, &settings) {
                 Ok(landed) => (parts.news)(News::Pill(Pill::Done { landed, words: e.text.split_whitespace().count() })),
                 Err(why) => {

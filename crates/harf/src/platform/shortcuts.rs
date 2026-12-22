@@ -362,7 +362,7 @@ struct Bind {
     options: &'static [&'static str],
 }
 
-fn binds(w: &Wanted, escape: bool) -> Vec<Bind> {
+fn binds(w: &Wanted) -> Vec<Bind> {
     let mut out = Vec::new();
     let mut bind = |key: &Shortcut, global, options| out.push(Bind { key: key.clone(), global, options });
     if let Some(dictate) = &w.dictate {
@@ -380,22 +380,23 @@ fn binds(w: &Wanted, escape: bool) -> Vec<Bind> {
     if let Some(key) = &w.paste_last {
         bind(key, "paste-last", &[]);
     }
-    if escape {
-        // Also while the shortcut's own modifiers are down.
-        bind(&Shortcut { key: "Escape".into(), ..Default::default() }, "cancel", &["ignore_mods"]);
-    }
     out
 }
+fn cancel() -> Bind {
+    // Also while the shortcut's own modifiers are down.
+    Bind { key: Shortcut { key: "Escape".into(), ..Default::default() }, global: "cancel", options: &["ignore_mods"] }
+}
 
-/// Lua that replaces Harf's binds with these.
-fn lua(binds: &[Bind]) -> String {
-    let mut out = String::from("for _, b in ipairs(harf_binds or {}) do pcall(function() b:remove() end) end harf_binds = {}");
+/// Lua that replaces the binds in this list with these. Escape has a list of its own: it comes and goes
+/// while the dictation key is down, and Hyprland forgets how long a key was held when its binds change.
+fn lua(list: &str, binds: &[Bind]) -> String {
+    let mut out = format!("for _, b in ipairs({list} or {{}}) do pcall(function() b:remove() end) end {list} = {{}}");
     for b in binds {
         let (mods, key) = b.key.hyprland(" + ");
         let keys = if mods.is_empty() { key } else { format!("{mods} + {key}") };
         let options: String = b.options.iter().map(|o| format!("{o} = true, ")).collect();
         out += &format!(
-            " harf_binds[#harf_binds + 1] = hl.bind(\"{keys}\", hl.dsp.global(\"harf:{}\"), {{ {options}description = \"Harf\" }})",
+            " {list}[#{list} + 1] = hl.bind(\"{keys}\", hl.dsp.global(\"harf:{}\"), {{ {options}description = \"Harf\" }})",
             b.global
         );
     }
@@ -484,20 +485,15 @@ fn run_hyprland(rx: &Receiver<Cmd>, again: Sender<Cmd>, on: &OnEvent, status: &O
             hyprland(&c);
         }
     }
+    let escape_key = cancel().key;
+    if is_lua {
+        // From a Harf that ended while recording.
+        hyprland(&format!("eval {}", lua("harf_escape", &[])));
+    }
     let (mut wanted, mut esc) = (Wanted::default(), false);
     let mut bound: Vec<Shortcut> = Vec::new();
-    while let Ok(cmd) = rx.recv() {
-        let mut quit = None;
-        match cmd {
-            Cmd::Want(w) => wanted = w,
-            Cmd::Escape(on) if on == esc => continue,
-            Cmd::Escape(on) => esc = on,
-            Cmd::Again => bound.clear(),
-            Cmd::Quit(done) => (wanted, esc, quit) = (Wanted::default(), false, Some(done)),
-        }
-        let binds = binds(&wanted, esc);
+    let run = |commands: Vec<String>| {
         let mut error = None;
-        let commands = if is_lua { vec![format!("eval {}", lua(&binds))] } else { keywords(&bound, &binds) };
         for c in commands {
             match hyprland(&c) {
                 Some(r) if r.trim() == "ok" => {}
@@ -505,6 +501,45 @@ fn run_hyprland(rx: &Receiver<Cmd>, again: Sender<Cmd>, on: &OnEvent, status: &O
                 None => error = Some("Hyprland didn't answer".into()),
             }
         }
+        error
+    };
+    let escape = |on: bool| {
+        let binds: Vec<Bind> = on.then(cancel).into_iter().collect();
+        let e = run(if is_lua {
+            vec![format!("eval {}", lua("harf_escape", &binds))]
+        } else {
+            keywords(if on { &[] } else { std::slice::from_ref(&escape_key) }, &binds)
+        });
+        if let Some(e) = e {
+            harf_core::log!("shortcuts: Escape: {e}");
+        }
+    };
+    while let Ok(cmd) = rx.recv() {
+        let mut quit = None;
+        match cmd {
+            Cmd::Want(w) => wanted = w,
+            Cmd::Escape(on) => {
+                if on != esc {
+                    escape(on);
+                }
+                esc = on;
+                continue;
+            }
+            Cmd::Again => {
+                bound.clear();
+                if esc {
+                    escape(true);
+                }
+            }
+            Cmd::Quit(done) => {
+                if esc {
+                    escape(false);
+                }
+                (wanted, quit) = (Wanted::default(), Some(done));
+            }
+        }
+        let binds = binds(&wanted);
+        let error = run(if is_lua { vec![format!("eval {}", lua("harf_binds", &binds))] } else { keywords(&bound, &binds) });
         bound = binds.iter().map(|b| b.key.clone()).collect();
         bound.dedup();
         if let Some(done) = quit {
@@ -644,19 +679,19 @@ mod tests {
     #[test]
     fn right_alt_goes_by_two_names() {
         let w = Wanted { dictate: Some("Right Alt".parse().unwrap()), paste_last: None };
-        let keys: Vec<String> = binds(&w, false).into_iter().map(|b| b.key.key).collect();
+        let keys: Vec<String> = binds(&w).into_iter().map(|b| b.key.key).collect();
         assert_eq!(keys, ["Alt_R", "Alt_R", "Alt_R", ALT_GR, ALT_GR, ALT_GR]);
     }
     #[test]
     fn hyprland_binds() {
         let w = Wanted { dictate: Some(s("Right Ctrl")), paste_last: Some(s("Super+Shift+V")) };
-        let code = lua(&binds(&w, false));
+        let code = lua("harf_binds", &binds(&w));
         assert!(code.contains(r#"hl.bind("CTRL + Control_R", hl.dsp.global("harf:down"), { ignore_mods = true, non_consuming = true, description = "Harf" })"#), "{code}");
         assert!(code.contains(r#"hl.dsp.global("harf:held"), { ignore_mods = true, non_consuming = true, long_press = true,"#));
         assert!(code.contains(r#"hl.bind("SUPER + SHIFT + v", hl.dsp.global("harf:paste-last")"#));
         let old = Wanted { dictate: Some(s("F9")), paste_last: None };
         assert_eq!(
-            keywords(&[s("F9")], &binds(&old, false)),
+            keywords(&[s("F9")], &binds(&old)),
             ["keyword unbind , F9", "keyword bindd , F9, Harf, global, harf:down", "keyword bindrtind , F9, Harf, global, harf:up"]
         );
     }

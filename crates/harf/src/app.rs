@@ -40,8 +40,17 @@ struct Hub {
     window: AppHandle<Ui>,
     panel: OverlayHandle<panel::State>,
     panel_open: Arc<AtomicBool>,
+    keys: Arc<Shortcuts>,
 }
 impl Hub {
+    /// Gives the keys back, then goes. Rune ends the process itself, so nothing can come after it.
+    fn quit(&self) {
+        let _ = self.ctl.send(Msg::Quit);
+        self.keys.quit();
+        let _ = std::fs::remove_file(ipc::path());
+        log!("Harf quits");
+        self.window.quit();
+    }
     fn show(&self, page: Option<&str>, token: Option<String>) {
         let page = page.and_then(Page::from_id);
         self.window.update(move |s, _| {
@@ -152,7 +161,6 @@ pub fn run(background: bool, page: Option<String>) {
         Arc::new(Shortcuts::new(on, told))
     };
 
-    quit_on_signals(window.clone());
     let icon: Arc<Mutex<Option<tray::Icon>>> = Arc::default();
     let hub: Arc<Mutex<Option<Arc<Hub>>>> = Arc::default();
     let hub_status = status.clone();
@@ -236,7 +244,7 @@ pub fn run(background: bool, page: Option<String>) {
                                 tray::Pick::Panel => hub.toggle_panel(),
                                 tray::Pick::Open => hub.show(None, None),
                                 tray::Pick::PasteLast => drop(hub.ctl.send(Msg::PasteLast)),
-                                tray::Pick::Quit => hub.window.quit(),
+                                tray::Pick::Quit => hub.quit(),
                                 tray::Pick::Toggle => {
                                     let mut s = Settings::load();
                                     s.enabled = !s.enabled;
@@ -288,7 +296,9 @@ pub fn run(background: bool, page: Option<String>) {
         window: window.clone(),
         panel: panel.clone(),
         panel_open: panel_open.clone(),
+        keys: shortcuts,
     });
+    quit_on_signals(shared.clone());
     *hub.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(shared.clone());
     {
         let (ctl, hub, own, open) = (ctl.clone(), shared.clone(), panel.clone(), panel_open);
@@ -317,16 +327,10 @@ pub fn run(background: bool, page: Option<String>) {
         s
     })
     .run();
-
-    // Give the keys back before going.
-    shortcuts.quit();
-    let _ = ctl.send(Msg::Quit);
-    let _ = std::fs::remove_file(ipc::path());
-    log!("Harf quits");
 }
 
 /// `kill`, a logout and Ctrl+C end Harf like Quit does, so its shortcuts go with it.
-fn quit_on_signals(window: AppHandle<Ui>) {
+fn quit_on_signals(hub: Arc<Hub>) {
     static PIPE: std::sync::OnceLock<(std::io::PipeReader, std::io::PipeWriter)> = std::sync::OnceLock::new();
     extern "C" fn told(_: libc::c_int) {
         if let Some((_, w)) = PIPE.get() {
@@ -341,7 +345,7 @@ fn quit_on_signals(window: AppHandle<Ui>) {
     let _ = std::thread::Builder::new().name("signals".into()).spawn(move || {
         let Some((r, _)) = PIPE.get() else { return };
         if std::io::Read::read(&mut &*r, &mut [0]).is_ok() {
-            window.quit();
+            hub.quit();
             // Stuck? Then without manners.
             std::thread::sleep(Duration::from_secs(5));
             std::process::exit(1);
@@ -363,7 +367,7 @@ fn serve(listener: std::os::unix::net::UnixListener, hub: Arc<Hub>) {
                     Response::ok()
                 }
                 Request::Quit => {
-                    hub.window.quit();
+                    hub.quit();
                     Response::ok()
                 }
                 r => {
