@@ -17,7 +17,7 @@ use crate::gesture::Input;
 use crate::insert::Real;
 use crate::platform::shortcuts::{How, Shortcut, Shortcuts, Status, Wanted};
 use crate::platform::sound::Player;
-use crate::platform::{autostart, tray};
+use crate::platform::{autostart, desktop, tray};
 use crate::ui::window::{self, Page, Ui};
 use crate::ui::{self, Lang, panel, pill};
 
@@ -100,7 +100,7 @@ pub fn run(background: bool, page: Option<String>) {
     }
     rune::set_app_id(crate::APP_ID);
 
-    let mut app = rune::App::new(spec(Ui::load)).keep_running().args(Vec::new()).modifier_keys().on_key_capture(window::on_capture).on_close(|s: &mut Ui, _: &mut Tx| s.closed());
+    let mut app = rune::App::new(spec(Ui::load)).keep_running().float_on_open().args(Vec::new()).modifier_keys().on_key_capture(window::on_capture).on_close(|s: &mut Ui, _: &mut Tx| s.closed());
     // The first run needs the window even if the desktop started Harf.
     if background && settings.set_up {
         app = app.windowless();
@@ -237,7 +237,7 @@ pub fn run(background: bool, page: Option<String>) {
 
     let escape = shortcuts.clone();
     let models = local::Cache::default();
-    let ctl = Controller::launch(Parts { hands: Arc::new(Real), news, sounds: Player::new(), models, escape: Box::new(move |on| escape.escape(on)) }, settings.clone());
+    let ctl = Controller::launch(Parts { hands: Arc::new(Real), news, sounds: Player::new(), models, escape: Box::new(move |on| escape.escape(on)), tells_holds: desktop::desktop() == desktop::Desktop::Hyprland }, settings.clone());
     {
         let ctl = ctl.clone();
         std::thread::spawn(move || while let Ok(m) = waiting.recv() { if ctl.send(m).is_err() { return } });

@@ -114,13 +114,14 @@ fn gemini(live: Option<&'static str>, cleaned: Option<&'static str>, batch: Opti
 }
 
 fn talk(mut s: std::net::TcpStream, live: Option<&'static str>) {
-    let mut frame = move |s: &mut std::net::TcpStream, v: serde_json::Value| {
+    let frame = move |s: &mut std::net::TcpStream, v: serde_json::Value| {
         let d = v.to_string();
         let mut out = vec![0x81];
         if d.len() < 126 { out.push(d.len() as u8) } else { out.push(126); out.extend((d.len() as u16).to_be_bytes()) }
         out.extend(d.as_bytes());
         let _ = s.write_all(&out);
     };
+    let mut heard = false;
     loop {
         let mut h = [0; 2];
         if s.read_exact(&mut h).is_err() || h[0] & 15 == 8 {
@@ -140,6 +141,9 @@ fn talk(mut s: std::net::TcpStream, live: Option<&'static str>) {
         if text.contains("\"setup\"") {
             frame(&mut s, serde_json::json!({"setupComplete": {}}));
         }
+        if text.contains("audio/pcm") && !std::mem::replace(&mut heard, true) && live.is_some_and(|w| !w.is_empty()) {
+            frame(&mut s, serde_json::json!({"serverContent": {"interimInputTranscription": {"text": "so far"}}}));
+        }
         if text.contains("audioStreamEnd") {
             let Some(words) = live else { return };
             frame(&mut s, serde_json::json!({"voiceActivity": {"type": "ACTIVITY_START"}}));
@@ -156,6 +160,8 @@ struct Desk {
     hands: Arc<Fake>,
     pills: Arc<Mutex<Vec<Pill>>>,
     fell_back: Arc<Mutex<bool>>,
+    /// The words shown while talking.
+    seen: Arc<Mutex<Vec<String>>>,
     _turn: std::sync::MutexGuard<'static, ()>,
 }
 impl Desk {
@@ -164,14 +170,16 @@ impl Desk {
         unsafe { std::env::set_var("HARF_AUDIO_FIXTURE", voice) };
         let hands = Arc::new(hands);
         let (pills, fell_back) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(false)));
-        let (p, f) = (pills.clone(), fell_back.clone());
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let (p, f, w) = (pills.clone(), fell_back.clone(), seen.clone());
         let news: OnNews = Arc::new(move |n| match n {
             News::Pill(x) => lock(&p).push(x),
             News::FellBack => *lock(&f) = true,
+            News::Words { text, tail } => lock(&w).push(format!("{text}{tail}")),
             _ => {}
         });
-        let tx = Controller::launch(Parts { hands: hands.clone(), news, sounds: Player::new(), models: local::Cache::default(), escape: Box::new(|_| {}) }, settings);
-        Self { tx, hands, pills, fell_back, _turn: turn }
+        let tx = Controller::launch(Parts { hands: hands.clone(), news, sounds: Player::new(), models: local::Cache::default(), escape: Box::new(|_| {}), tells_holds: false }, settings);
+        Self { tx, hands, pills, fell_back, seen, _turn: turn }
     }
     fn ask(&self, r: Request) -> Response {
         let (tx, rx) = channel();
@@ -230,6 +238,19 @@ fn pastes_puts_the_clipboard_back_and_remembers() {
     assert_eq!(Stats::load().total().words, 2);
     let log = std::fs::read_to_string(harf_core::log::path()).unwrap();
     assert!(!log.contains("useEffect") && !log.contains("use effect") && !log.contains("test-key"), "the log holds no text and no key: {log}");
+}
+
+#[test]
+fn words_come_while_you_are_still_talking() {
+    let turn = home();
+    server(gemini(Some("so far so good"), None, None));
+    let d = Desk::new(turn, Settings { cleanup: false, ..online() }, window("x"), &tone());
+    d.ask(Request::Start);
+    std::thread::sleep(Duration::from_millis(900));
+    assert!(lock(&d.seen).iter().any(|w| w == "so far"), "{:?}", lock(&d.seen));
+    d.ask(Request::Stop);
+    d.settle();
+    assert_eq!(d.typed()[0].0, "so far so good");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! One live transcription session. The server splits speech at pauses: each segment streams
 //! interim text and then one final version, so a pause in the middle never loses the rest.
 
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -118,6 +118,7 @@ pub fn run(rx: &Receiver<Cmd>, job: &Job, key: &str, on: &OnUpdate) -> Result<Ou
     let hello = setup(job);
     std::thread::spawn(move || {
         let r = Socket::open(&url).and_then(|mut s| {
+            crate::log!("live: socket open after {} ms", begun.elapsed().as_millis());
             s.send(hello)?;
             let until = Instant::now() + Duration::from_secs(8);
             loop {
@@ -139,10 +140,14 @@ pub fn run(rx: &Receiver<Cmd>, job: &Job, key: &str, on: &OnUpdate) -> Result<Ou
     let mut finished = false;
     let mut ready_at = begun;
     loop {
-        // The microphone.
+        // The microphone: one wait at most, so audio that keeps coming can't hold up the rest.
+        let mut wait = socket.is_none() && !finished;
         loop {
-            // Without a connection to look after, wait for audio instead of spinning.
-            let cmd = if socket.is_none() && !finished { rx.recv_timeout(Duration::from_millis(20)).map_err(|e| if e == std::sync::mpsc::RecvTimeoutError::Timeout { TryRecvError::Empty } else { TryRecvError::Disconnected }) } else { rx.try_recv() };
+            let cmd = if std::mem::take(&mut wait) {
+                rx.recv_timeout(Duration::from_millis(20)).map_err(|e| if e == RecvTimeoutError::Timeout { TryRecvError::Empty } else { TryRecvError::Disconnected })
+            } else {
+                rx.try_recv()
+            };
             match cmd {
                 Ok(Cmd::Audio(a)) => pcm.extend(a),
                 Ok(Cmd::End) => {

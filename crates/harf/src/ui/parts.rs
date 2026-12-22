@@ -60,8 +60,25 @@ pub fn setting(k: &Kit, key: &str, title: &str, about: &str, control: El) -> El 
 
 /// A setting that's on or off. The whole row is the switch.
 pub fn toggle(k: &Kit, key: &str, title: &str, about: &str, on: bool, f: impl Fn(&mut Ui) + Clone + 'static) -> El {
-    let switch = Switch::new(on).label(title).hide_label().on_toggle(f.clone()).build(k).key("switch");
-    setting(k, key, title, about, switch).cursor(Cursor::Pointer).on_press(f)
+    // One switch for screen readers and the keyboard: the row.
+    let switch = Switch::new(on).label(title).hide_label().build(k).key("switch").focusable(false).a11y_hidden();
+    let words = row().key("said").grow(1.0).min_w(0.0).a11y_hidden().child(words(k, title, about));
+    row()
+        .key(key.to_owned())
+        .role("switch")
+        .label(title)
+        .description(about)
+        .checked(on)
+        .focusable(true)
+        .w_full()
+        .px(16.0)
+        .py(13.0)
+        .gap(20.0)
+        .center_y()
+        .cursor(Cursor::Pointer)
+        .on_press(f)
+        .child(words)
+        .child(switch)
 }
 
 pub fn button(k: &Kit, key: &str, words: &str, variant: ButtonVariant, f: impl Fn(&mut Ui, &mut Tx) + 'static) -> El {
@@ -100,7 +117,8 @@ pub fn select(s: &Ui, k: &Kit, layer: &mut Vec<El>, key: &'static str, what: &st
 
 /// A few choices side by side. `options`: what's shown, in order.
 pub fn segments(k: &Kit, key: &str, what: &str, options: &[&str], current: usize, f: impl Fn(&mut Ui, usize) + Clone + 'static) -> El {
-    rune_kit::SegmentedControl::new(options, Some(current)).key(key).label(what).fit().on_pick(move |s: &mut Ui, i, _: &mut Tx| f(s, i)).build(k)
+    let control = rune_kit::SegmentedControl::new(options, Some(current)).key(key).label(what).fit().on_pick(move |s: &mut Ui, i, _: &mut Tx| f(s, i));
+    (0..options.len()).fold(control, |c, i| c.segment_key(i, format!("{key}-{i}"))).build(k)
 }
 
 /// A keyboard key.

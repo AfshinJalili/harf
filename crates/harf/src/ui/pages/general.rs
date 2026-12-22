@@ -35,6 +35,8 @@ pub fn view(s: &Ui, k: &Kit, layer: &mut Vec<El>) -> El {
         toggle(k, "pause", l.t("Pause music while recording", "توقف موسیقی هنگام ضبط"), "", x.pause_media, |s| s.change(|x| x.pause_media = !x.pause_media)),
     ];
     let volume = Slider::new("volume", f32::from(x.sound_volume) / 100.0)
+        .label(l.t("Volume", "بلندی"))
+        .hide_label()
         .value_text(l.digits(format!("{}%", x.sound_volume)))
         .width(150.0)
         .on_change(|s: &mut Ui, v: f32, done: bool| {

@@ -119,6 +119,8 @@ pub struct Parts {
     pub models: local::Cache,
     /// Turns the Escape shortcut on while recording.
     pub escape: Box<dyn Fn(bool) + Send + Sync>,
+    /// The desktop says when a modifier has been held alone; without that, time decides.
+    pub tells_holds: bool,
 }
 
 struct Recording {
@@ -279,10 +281,13 @@ impl Controller {
             None => r.since + ARMED,
             Some(t) => t.ends.unwrap_or(t.begun + LONGEST),
         });
-        recording.into_iter().chain(self.gesture.holds_at()).min()
+        recording.into_iter().chain(self.holds_at()).min()
+    }
+    fn holds_at(&self) -> Option<Instant> {
+        self.gesture.holds_at().filter(|_| !self.parts.tells_holds)
     }
     fn due(&mut self, now: Instant) {
-        if self.gesture.holds_at().is_some_and(|at| now >= at) {
+        if self.holds_at().is_some_and(|at| now >= at) {
             self.key(Input::Held);
         }
         let Some(r) = &self.recording else { return };

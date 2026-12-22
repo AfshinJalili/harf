@@ -67,9 +67,14 @@ fn mention(r: &Request) {
 }
 
 pub fn run(args: &[String]) -> i32 {
+    // `harf history | head` ends quietly.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
     let word = |i: usize| args.get(i).map_or("", String::as_str);
     match word(0) {
-        "" => crate::app::run(false, None),
+        "" => {
+            unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
+            crate::app::run(false, None);
+        }
         "--background" => crate::app::run(true, None),
         "show" => crate::app::run(false, args.get(1).cloned()),
         "key" if word(1) == "down" => return tell(&Request::Key { up: false }),

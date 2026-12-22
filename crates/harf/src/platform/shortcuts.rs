@@ -250,8 +250,9 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Globals {
 delegate_noop!(Globals: Manager);
 impl Dispatch<Global, Event> for Globals {
     fn event(me: &mut Self, _: &Global, event: ShortcutEvent, what: &Event, _: &Connection, _: &QueueHandle<Self>) {
-        // Press, hold and release are binds of their own, so each only ever fires.
-        if matches!(event, ShortcutEvent::Pressed { .. }) {
+        // Press, hold and release are binds of their own. A bind for a release says "released".
+        let fired = matches!(event, ShortcutEvent::Pressed { .. }) != (*what == Event::Dictate(Input::Up));
+        if fired {
             (me.on)(*what);
         }
     }

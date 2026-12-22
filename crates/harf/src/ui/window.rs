@@ -524,6 +524,10 @@ fn on_modifier(s: &mut Ui, name: &'static str, down: bool) {
 }
 
 pub fn on_key(s: &mut Ui, e: &KeyEvent, tx: &mut Tx) -> bool {
+    // Modifiers by themselves arrive here, not at the capture.
+    if s.recorder.is_some() {
+        return on_capture(s, e, tx);
+    }
     if e.is_command('f') && s.settings.set_up {
         s.go(Page::History);
         tx.focus_when_shown("search", true);
@@ -607,3 +611,7 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
     let body = body.dir(s.l.dir());
     rune_kit::root(body.fill(k.c.page), layer).dir(s.l.dir())
 }
+
+#[cfg(test)]
+#[path = "window_tests.rs"]
+mod tests;
