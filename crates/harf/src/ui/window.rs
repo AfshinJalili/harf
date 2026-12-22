@@ -596,7 +596,7 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
             Page::General => pages::general::view(s, k, &mut layer),
             Page::About => pages::about::view(s, k),
         };
-        let content = col().key(format!("scroll-{}", s.page.id())).grow(1.0).h_full().min_h(0.0).scroll(rune::ScrollSpec::default()).child(row().w_full().justify_center().px(36.0).pt(34.0).pb(48.0).child(page));
+        let content = col().key(format!("scroll-{}", s.page.id())).grow(1.0).h_full().min_h(0.0).scroll(rune::ScrollSpec::default()).child(row().w_full().justify_center().px(36.0).pt(34.0).pb(48.0).child(page)).scroll_bar(k);
         row().key("app").w_full().h_full().child(col().key("side").w(216.0).h_full().px(10.0).py(10.0).fill(k.c.bg_deep).child(sidebar(s, k))).child(el().key("edge").w(1.0).h_full().fill(k.c.border_muted)).child(content)
     } else {
         pages::setup::view(s, k, &mut layer)

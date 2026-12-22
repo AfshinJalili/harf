@@ -142,43 +142,81 @@ impl Runtime {
     fn write(&self, audio: &[f32], runs: &[(Range<usize>, usize)], job: &Job) -> (String, String, &'static str) {
         let ours: Vec<String> = self.langs().into_iter().map(str::to_owned).collect();
         let phrases = phrases(job);
+        let speech = self.lid.as_ref().filter(|_| ours.len() > 1).and_then(|l| l.speech_ranges(audio)).unwrap_or_default();
         let mut text = String::new();
         let mut spoken = vec![0usize; ours.len()];
         for (range, lang) in runs {
-            // Speech that gives no words was heard in the wrong language: never drop it silently.
-            let others = (0..ours.len()).filter(|l| l != lang && range.len() > RATE * 4 / 5);
-            for lang in std::iter::once(*lang).chain(others) {
-                let code = &ours[lang];
-                let Some(loaded) = self.model_for(code).map(|m| &self.models[m]) else { continue };
-                // A short run may be a misheard moment: let the recognizer have the last word.
-                let all: Vec<&str> = loaded.langs.iter().map(String::as_str).collect();
-                let langs = if range.len() < SHORT { all.as_slice() } else { &[code.as_str()] };
-                let mut t = Transcription::new(&loaded.asr, langs, tinyasr::DEFAULT_BEAM);
-                t.set_context_phrases(&phrases.iter().map(String::as_str).collect::<Vec<_>>(), 0.0);
-                t.push(&audio[range.clone()]);
-                t.finish();
-                let mut piece = Written::default();
-                for words in t.by_ref() {
-                    spoken[lang] += words.len();
-                    piece.commit(&words);
-                }
-                if !piece.done.trim().is_empty() {
-                    text = join(&text, &piece.done);
-                    break;
-                }
+            let mut words = self.words(audio, range.clone(), *lang, &ours, &phrases);
+            spoken[*lang] += words.len();
+            for (l, n) in self.fill(audio, &mut words, range, *lang, &speech, &ours, &phrases) {
+                spoken[l] += n;
             }
+            let mut piece = String::new();
+            Written::append(&mut piece, &words);
+            text = join(&text, &piece);
         }
         let main = (0..ours.len()).max_by_key(|i| spoken[*i]).unwrap_or(0);
         (text, ours[main].clone(), self.models[self.model_for(&ours[main]).unwrap_or(0)].id)
     }
+
+    /// Speech that gave no words was in another language, or it's lost: looks again. Returns the
+    /// languages found that way and how many words.
+    #[allow(clippy::too_many_arguments)]
+    fn fill(&self, audio: &[f32], words: &mut Vec<tinyasr::Word>, range: &Range<usize>, lang: usize, speech: &[(usize, usize)], ours: &[String], phrases: &[String]) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for hole in holes(words, range, speech).into_iter().rev() {
+            let found = (0..ours.len()).filter(|l| *l != lang).map(|l| (l, self.words(audio, hole.range.clone(), l, ours, phrases))).find(|(_, w)| !w.is_empty());
+            if let Some((l, w)) = found {
+                out.push((l, w.len()));
+                words.splice(hole.at..hole.at, w);
+            }
+        }
+        out
+    }
+
+    /// The words of one stretch, with their times in the whole recording.
+    fn words(&self, audio: &[f32], range: Range<usize>, lang: usize, ours: &[String], phrases: &[String]) -> Vec<tinyasr::Word> {
+        let code = &ours[lang];
+        let Some(loaded) = self.model_for(code).map(|m| &self.models[m]) else { return Vec::new() };
+        let mut t = Transcription::new(&loaded.asr, &[code], tinyasr::DEFAULT_BEAM);
+        t.set_context_phrases(&phrases.iter().map(String::as_str).collect::<Vec<_>>(), 0.0);
+        t.push(&audio[range.clone()]);
+        t.finish();
+        let from = range.start as f32 / RATE as f32;
+        t.flatten().map(|w| tinyasr::Word { start: w.start + from, end: w.end + from, ..w }).collect()
+    }
+}
+
+/// A stretch of speech without words, and the place in the text where they're missing.
+struct Hole {
+    range: Range<usize>,
+    at: usize,
+}
+
+/// Where someone talked for a while and nothing was written.
+fn holes(words: &[tinyasr::Word], run: &Range<usize>, speech: &[(usize, usize)]) -> Vec<Hole> {
+    /// Shorter gaps are breaths and long syllables.
+    const LEAST: usize = RATE * 7 / 10;
+    let sample = |s: f32| (s * RATE as f32) as usize;
+    let mut out = Vec::new();
+    let mut from = run.start;
+    for at in 0..=words.len() {
+        let to = words.get(at).map_or(run.end, |w| sample(w.start)).min(run.end);
+        let heard: usize = speech.iter().map(|(s, e)| to.min(*e).saturating_sub(from.max(*s))).sum();
+        if to > from && heard >= LEAST {
+            // Only the part with a voice in it.
+            let start = speech.iter().filter(|(_, e)| *e > from).map(|(s, _)| from.max(*s)).min().unwrap_or(from);
+            let end = speech.iter().filter(|(s, _)| *s < to).map(|(_, e)| to.min(*e)).max().unwrap_or(to);
+            out.push(Hole { range: start..end, at });
+        }
+        from = words.get(at).map_or(run.end, |w| sample(w.end)).max(from);
+    }
+    out
 }
 
 /// How much speech the language detector hears at once. Shorter is less sure, longer blurs a
 /// change of language.
 const WINDOW: usize = RATE * 5 / 2;
-
-/// Runs shorter than this are decoded in every language of the model, and the surest wins.
-const SHORT: usize = RATE * 5;
 
 /// A piece of speech with how likely each language is.
 struct Window {
@@ -233,6 +271,7 @@ fn phrases(job: &Job) -> Vec<String> {
 #[derive(Default)]
 struct Written {
     done: String,
+    words: Vec<tinyasr::Word>,
     open: String,
     tail: String,
 }
@@ -247,6 +286,7 @@ impl Written {
     }
     fn commit(&mut self, words: &[tinyasr::Word]) {
         Self::append(&mut self.done, words);
+        self.words.extend_from_slice(words);
         self.open.clear();
         self.tail.clear();
     }
@@ -258,6 +298,7 @@ impl Written {
                 Event::Commit(words) => self.commit(&words),
                 Event::Replace(words) => {
                     self.done.clear();
+                    self.words.clear();
                     self.commit(&words);
                 }
                 Event::Partial { open, tail } => {
@@ -387,6 +428,16 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
             written.apply(session.finish(), &mut ignored);
             let lang = session.lang().to_owned();
             let model = rt.model_for(&lang).map_or(rt.models[0].id, |m| rt.models[m].id);
+            if let (true, Some(now)) = (several, ours.iter().position(|l| *l == lang)) {
+                // The session's times start where it did.
+                let offset = from as f32 / RATE as f32;
+                let mut words: Vec<tinyasr::Word> = written.words.iter().map(|w| tinyasr::Word { start: w.start + offset, end: w.end + offset, ..w.clone() }).collect();
+                let speech = rt.lid.as_ref().and_then(|l| l.speech_ranges(&audio)).unwrap_or_default();
+                if !rt.fill(&audio, &mut words, &(from..audio.len()), now, &speech, &ours, &phrases).is_empty() {
+                    written.done.clear();
+                    Written::append(&mut written.done, &words);
+                }
+            }
             (join(&before, written.done.trim()), lang, model)
         }
     };
@@ -427,6 +478,17 @@ mod tests {
     fn a_real_change_does() {
         assert_eq!(settle(&windows(&[(0, [0.98, 0.02]), (0, [0.97, 0.03]), (1, [0.02, 0.98]), (1, [0.05, 0.95])])), [0, 0, 1, 1]);
         assert_eq!(settle(&windows(&[(0, [0.99, 0.01]), (0, [0.6, 0.4]), (0, [0.01, 0.99]), (0, [0.01, 0.99])])), [0, 0, 1, 1], "also without a pause");
+    }
+    #[test]
+    fn finds_speech_that_gave_no_words() {
+        let w = |start: f32, end: f32| tinyasr::Word { text: "x".into(), start, end, join: false };
+        let speech = [(0, RATE * 5)];
+        let found = |words: &[tinyasr::Word]| holes(words, &(0..RATE * 5), &speech).into_iter().map(|h| (h.range.start / 1600, h.range.end / 1600, h.at)).collect::<Vec<_>>();
+        assert_eq!(found(&[w(0.1, 1.0), w(1.2, 2.0), w(3.5, 4.8)]), [(20, 35, 2)]);
+        assert_eq!(found(&[]), [(0, 50, 0)]);
+        assert_eq!(found(&[w(0.2, 4.9)]), []);
+        // A pause is no hole.
+        assert!(holes(&[w(0.0, 1.0), w(4.0, 5.0)], &(0..RATE * 5), &[(0, RATE), (RATE * 4, RATE * 5)]).is_empty());
     }
     #[test]
     fn cuts_where_its_quiet() {
