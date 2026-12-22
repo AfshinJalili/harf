@@ -1,0 +1,13 @@
+@font-face{font-family:Vazirmatn;src:url(assets/Vazirmatn.ttf);font-weight:100 900}
+@font-face{font-family:Inter;src:url(assets/InterVariable.ttf);font-weight:100 900}
+:root{--ink:#12161B;--paper:#F6F3EC;--firuzeh:#2BC8B7;--deep:#0B7469;--soft:#A9AFB6}
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:var(--ink)}
+#root{position:relative;overflow:hidden;background:var(--ink);color:var(--paper);font-family:Inter,Vazirmatn,sans-serif;font-feature-settings:"cv11","ss03"}
+.scene{position:absolute;inset:0;overflow:hidden}
+.abs{position:absolute}
+.fa{font-family:Vazirmatn,Inter,sans-serif;direction:rtl}
+.key{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;border-radius:14px;background:#232A31;border:1.5px solid #3C454E;box-shadow:0 7px 0 #0A0D10,0 16px 30px rgba(0,0,0,.45);color:var(--paper);font-weight:600}
+.mark{display:flex;align-items:center;justify-content:center}
+.mark i{display:block;border-radius:99px;background:var(--firuzeh)}
+.mark i:first-child,.mark i:last-child{background:var(--paper)}

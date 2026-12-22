@@ -82,7 +82,9 @@ mod imp {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     fn one_clock() -> bool {
         let read = |p: &str| std::fs::read_to_string(p).ok();
-        let Some(cpus) = read("/proc/thread-self/status").and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).and_then(cpu_list)) else {
+        let Some(cpus) =
+            read("/proc/thread-self/status").and_then(|s| s.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).and_then(cpu_list))
+        else {
             return false;
         };
         let mut first = None;
@@ -324,7 +326,9 @@ mod imp {
                     if st.active > 0 {
                         drop(st);
                         let sh = &self.0.sh;
-                        spin_for(sh.wake_ns.load(Ordering::Relaxed), sh.timed.load(Ordering::Relaxed), || sh.active.load(Ordering::Acquire) == 0);
+                        spin_for(sh.wake_ns.load(Ordering::Relaxed), sh.timed.load(Ordering::Relaxed), || {
+                            sh.active.load(Ordering::Acquire) == 0
+                        });
                         st = self.0.lock();
                     }
                     if st.active > 0 {
@@ -485,7 +489,9 @@ mod imp {
         #[test]
         fn task_panic_reaches_the_caller() {
             let ex = Arc::new(Exec::Pool(Pool::new(2)));
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| enter(Some(&ex), || map(64, usize::MAX, |i| if i == 63 { panic!("boom") } else { i }))));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                enter(Some(&ex), || map(64, usize::MAX, |i| if i == 63 { panic!("boom") } else { i }))
+            }));
             assert!(r.is_err());
             // and the pool still works
             assert_eq!(enter(Some(&ex), || map(3, usize::MAX, |i| i)), vec![0, 1, 2]);

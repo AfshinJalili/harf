@@ -113,7 +113,13 @@ fn khmer_units(ws: Vec<W>) -> Vec<W> {
             // (រោង|ច|ក្រ); after a written vowel it is the final (ពឹង|ផ្អែក); with the bantoc ់ it is always a final
             let before_sub = cl.get(i + 1).is_some_and(|&r| keep[i + 1] && has(r, '\u{17D2}'));
             let own = before_sub && bare(cl[i - 1]) && !has(cl[i], '\u{17CB}');
-            if keep[i] && bare(cl[i]) && !own && !fin[i - 1] && khmer(ch[cl[i - 1].1 - 1].1) && !matches!(ch[cl[i - 1].1 - 1].1, '\u{17D4}'..='\u{17DC}') {
+            if keep[i]
+                && bare(cl[i])
+                && !own
+                && !fin[i - 1]
+                && khmer(ch[cl[i - 1].1 - 1].1)
+                && !matches!(ch[cl[i - 1].1 - 1].1, '\u{17D4}'..='\u{17DC}')
+            {
                 cl[i - 1].1 = cl[i].1; // the final consonant of the syllable before
                 fin[i - 1] = true;
                 keep[i] = false;
@@ -147,8 +153,7 @@ fn char_units(w: W, out: &mut Vec<W>) {
     for i in 1..=ch.len() {
         let new = i == ch.len() || {
             let (c, p) = (ch[i].1, ch[i - 1].1);
-            !opening(p)
-                && (wide(c) || opening(c) || run(c) && !(run(p) || matches!(p, '.' | ',' | ':' | '\'' | '-' | '%')))
+            !opening(p) && (wide(c) || opening(c) || run(c) && !(run(p) || matches!(p, '.' | ',' | ':' | '\'' | '-' | '%')))
         };
         if new {
             cl.push((a, i));

@@ -77,29 +77,32 @@ fn taps<'a>(a: &mut [f32], b: Option<&[f32]>, it: impl Iterator<Item = (&'a [f32
         }
         out[c0..c0 + B].copy_from_slice(&acc);
     }
-    crate::kernels::vector(#[inline(always)] || {
-        let d = a.len();
-        let mut c0 = 0;
-        while c0 + 64 <= d {
-            block::<64>(a, b, c0, it.clone());
-            c0 += 64;
-        }
-        while c0 + 16 <= d {
-            block::<16>(a, b, c0, it.clone());
-            c0 += 16;
-        }
-        if c0 < d {
-            match b {
-                Some(bias) => a[c0..].copy_from_slice(&bias[c0..]),
-                None => a[c0..].fill(0.0),
+    crate::kernels::vector(
+        #[inline(always)]
+        || {
+            let d = a.len();
+            let mut c0 = 0;
+            while c0 + 64 <= d {
+                block::<64>(a, b, c0, it.clone());
+                c0 += 64;
             }
-            for (w, x) in it {
-                for ((o, &wi), &xi) in a[c0..].iter_mut().zip(&w[c0..]).zip(&x[c0..]) {
-                    *o += wi * xi;
+            while c0 + 16 <= d {
+                block::<16>(a, b, c0, it.clone());
+                c0 += 16;
+            }
+            if c0 < d {
+                match b {
+                    Some(bias) => a[c0..].copy_from_slice(&bias[c0..]),
+                    None => a[c0..].fill(0.0),
+                }
+                for (w, x) in it {
+                    for ((o, &wi), &xi) in a[c0..].iter_mut().zip(&w[c0..]).zip(&x[c0..]) {
+                        *o += wi * xi;
+                    }
                 }
             }
-        }
-    });
+        },
+    );
 }
 
 // ---------------------------------------------------------------------------------------------- norms
@@ -381,8 +384,8 @@ impl ZapFfn {
 
 struct ZapConv {
     in_proj: Linear,
-    dw_w: Vec<f32>, // kernel x dim (tap-major)
-    wm_w: Vec<f32>, // dim
+    dw_w: Vec<f32>,   // kernel x dim (tap-major)
+    wm_w: Vec<f32>,   // dim
     out_proj: Linear, // ActivationAndLinear(SiLU)
     dim: usize,
     kernel: usize,
@@ -495,7 +498,7 @@ impl ZapAttn {
         t: usize,
         dim: usize,
         basis_p: &Packed, // packed (2*t - 1) x (2*NUM_FREQS)
-        chunk_s: usize, // 0 = full context, >0 = chunk size at this stack's rate
+        chunk_s: usize,   // 0 = full context, >0 = chunk size at this stack's rate
         left_chunks: usize,
     ) -> Vec<f32> {
         let (h, qd, pd, vd) = (self.heads, self.qd, self.pd, self.vd);
@@ -633,15 +636,7 @@ struct ZapLayer {
 }
 
 impl ZapLayer {
-    fn forward(
-        &self,
-        src: &mut [f32],
-        t: usize,
-        dim: usize,
-        basis_p: &Packed,
-        chunk_s: usize,
-        left_chunks: usize,
-    ) {
+    fn forward(&self, src: &mut [f32], t: usize, dim: usize, basis_p: &Packed, chunk_s: usize, left_chunks: usize) {
         let src_orig = copy(src);
 
         // ff1
@@ -742,11 +737,7 @@ impl ZapEncoder {
     pub(crate) fn load(w: &mut Tensors) -> R<Self> {
         let ns = w.c("n_stacks", 1, 16)?;
         let d0 = w.c("encoder_dim.0", 4, 4096)?;
-        let out_ds = if w.cfg.contains_key("output_downsampling_factor") {
-            w.c("output_downsampling_factor", 1, 16)?
-        } else {
-            2
-        };
+        let out_ds = if w.cfg.contains_key("output_downsampling_factor") { w.c("output_downsampling_factor", 1, 16)? } else { 2 };
         let enc_dim = d0.checked_mul(out_ds).ok_or(SHAPE)?;
 
         let mut stacks = Vec::with_capacity(ns);
@@ -772,7 +763,8 @@ impl ZapEncoder {
             }
             let (proj, proj_t) = match pdata {
                 Data::Int(q) if q.row == full_dim && q.group % 16 == 0 => {
-                    let proj_w = Weight::Int(Quant::new(dim, full_dim, q.group, q.bits == 4, |j, p| q.code(j, p), |j, c| q.scale(j, c * q.group)));
+                    let proj_w =
+                        Weight::Int(Quant::new(dim, full_dim, q.group, q.bits == 4, |j, p| q.code(j, p), |j, c| q.scale(j, c * q.group)));
                     let pw_f32 = Data::Int(q).f32(&pd_dims);
                     let pwt_f32 = transpose_2d(&pw_f32, dim, full_dim);
                     (Linear { w: proj_w, b: None }, Linear { w: Weight::F32(Packed::from_rows(&pwt_f32, full_dim, dim)), b: None })

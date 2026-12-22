@@ -20,7 +20,12 @@ pub const APP_ID: &str = "harf";
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Rune's own flags draw the window without a desktop, for tests and pictures.
-    if args.iter().any(|a| matches!(a.as_str(), "--snap" | "--tree" | "--list-scenes" | "--script" | "--frames" | "--video" | "--trace" | "--list-windows" | "--strip")) {
+    if args.iter().any(|a| {
+        matches!(
+            a.as_str(),
+            "--snap" | "--tree" | "--list-scenes" | "--script" | "--frames" | "--video" | "--trace" | "--list-windows" | "--strip"
+        )
+    }) {
         return scenes::run();
     }
     std::process::exit(cli::run(&args));

@@ -55,7 +55,10 @@ impl Lang {
         let s = s.into();
         match self {
             Self::En => s,
-            Self::Fa => s.chars().map(|c| if c.is_ascii_digit() { char::from_u32('۰' as u32 + c as u32 - '0' as u32).unwrap_or(c) } else { c }).collect(),
+            Self::Fa => s
+                .chars()
+                .map(|c| if c.is_ascii_digit() { char::from_u32('۰' as u32 + c as u32 - '0' as u32).unwrap_or(c) } else { c })
+                .collect(),
         }
     }
     pub fn dir(self) -> Direction {
@@ -83,7 +86,11 @@ pub fn kit(s: &Settings, system_dark: bool) -> Kit {
     };
     let own = if dark { hex(FIRUZEH) } else { hex(0x0C_8678) };
     let accent = s.omarchy_accent.then(omarchy_accent).flatten().unwrap_or(own);
-    let mut k = Kit::from_palette(if dark { PaletteSeed { bg: hex(0x12_161B), fg: hex(0xEE_EBE4), accent } } else { PaletteSeed { bg: hex(0xFA_F8F3), fg: hex(0x1A_1F26), accent } });
+    let mut k = Kit::from_palette(if dark {
+        PaletteSeed { bg: hex(0x12_161B), fg: hex(0xEE_EBE4), accent }
+    } else {
+        PaletteSeed { bg: hex(0xFA_F8F3), fg: hex(0x1A_1F26), accent }
+    });
     k.c.border_focus = accent;
     if !dark {
         // Warm paper all the way up; the derived layers lean towards the ink's blue.
@@ -98,7 +105,11 @@ pub fn kit(s: &Settings, system_dark: bool) -> Kit {
 /// The accent of the current Omarchy theme.
 pub fn omarchy_accent() -> Option<Color> {
     let toml = std::fs::read_to_string(omarchy_colors()).ok()?;
-    let value = toml.lines().find_map(|l| l.split_once('=').filter(|(k, _)| k.trim() == "accent").map(|(_, v)| v.trim().trim_matches(['"', '\'']).trim_start_matches('#').to_owned()))?;
+    let value = toml.lines().find_map(|l| {
+        l.split_once('=')
+            .filter(|(k, _)| k.trim() == "accent")
+            .map(|(_, v)| v.trim().trim_matches(['"', '\'']).trim_start_matches('#').to_owned())
+    })?;
     u32::from_str_radix(value.get(..6)?, 16).ok().map(hex)
 }
 pub fn omarchy_colors() -> std::path::PathBuf {

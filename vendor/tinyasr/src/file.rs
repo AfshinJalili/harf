@@ -56,11 +56,27 @@ impl<'m> Transcription<'m> {
     pub fn new(m: &'m Models, langs: &[&str], beam: usize) -> Transcription<'m> {
         let langs = allowed(m, langs);
         Transcription {
-            m, audio: Vec::new(), vf: Vec::new(), base_frame: 0, total_samples: 0, audio_eof: false,
-            vad: VadState::new(), vad_in: false, vad_done: 0,
-            lang: langs[0], langs, beam: beam.max(1), open0: 0, ctx: 0, eou_tried_to: 0, ended: true, last_end: 0.0,
-            para: crate::tinypar::ParaState::new(), pending: alloc::collections::VecDeque::new(),
-            ctx_graphs: Vec::new(), eof: false,
+            m,
+            audio: Vec::new(),
+            vf: Vec::new(),
+            base_frame: 0,
+            total_samples: 0,
+            audio_eof: false,
+            vad: VadState::new(),
+            vad_in: false,
+            vad_done: 0,
+            lang: langs[0],
+            langs,
+            beam: beam.max(1),
+            open0: 0,
+            ctx: 0,
+            eou_tried_to: 0,
+            ended: true,
+            last_end: 0.0,
+            para: crate::tinypar::ParaState::new(),
+            pending: alloc::collections::VecDeque::new(),
+            ctx_graphs: Vec::new(),
+            eof: false,
         }
     }
 
@@ -74,9 +90,8 @@ impl<'m> Transcription<'m> {
             return;
         }
         let n = self.m.asr.langs.len();
-        self.ctx_graphs = (0..n)
-            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None })
-            .collect();
+        self.ctx_graphs =
+            (0..n).map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None }).collect();
     }
 
     /// Bias beam search toward explicit hotword phrases. Pass empty `phrases` to clear biasing.
@@ -86,9 +101,8 @@ impl<'m> Transcription<'m> {
             return;
         }
         let n = self.m.asr.langs.len();
-        self.ctx_graphs = (0..n)
-            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None })
-            .collect();
+        self.ctx_graphs =
+            (0..n).map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None }).collect();
     }
 
     /// Append a chunk of 16 kHz mono f32 samples. Ignored after [`Self::finish`].
@@ -214,7 +228,10 @@ impl<'m> Transcription<'m> {
         if let Some(&(_, e)) = sp.last() {
             self.last_end = e as f64;
         }
-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join }).collect()
+        ws.into_iter()
+            .zip(sp)
+            .map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join })
+            .collect()
     }
 }
 
@@ -366,7 +383,10 @@ impl Transcription<'_> {
                 if end {
                     if let Some(last) = ws.last_mut() {
                         if !is_end(&last.w, &self.m.asr.langs[self.lang]) {
-                            last.w = crate::compat::cat_char(trim_trail(&last.w, &self.m.asr.langs[self.lang]), end_mark(&self.m.asr.langs[self.lang]));
+                            last.w = crate::compat::cat_char(
+                                trim_trail(&last.w, &self.m.asr.langs[self.lang]),
+                                end_mark(&self.m.asr.langs[self.lang]),
+                            );
                         }
                     }
                 } else if last && ws.last().is_some_and(|w| open_end(&w.w, &self.m.asr.langs[self.lang])) {

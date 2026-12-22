@@ -310,8 +310,8 @@ mod tests {
 
     #[test]
     fn an_apps_rule_changes_only_what_it_names() {
-        let mut s = Settings::default();
-        s.apps = vec![AppRule { app: "Foot".into(), cleanup: Some(false), ..Default::default() }];
+        let rule = AppRule { app: "Foot".into(), cleanup: Some(false), ..Default::default() };
+        let mut s = Settings { apps: vec![rule], ..Default::default() };
         assert!(!s.for_app("foot").cleanup);
         assert_eq!(s.for_app("foot").mode, Mode::Local);
         assert!(s.for_app("firefox").cleanup);

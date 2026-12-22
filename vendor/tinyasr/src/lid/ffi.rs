@@ -79,7 +79,12 @@ pub unsafe extern "C" fn tinylid_set_threads(h: *mut Handle, threads: u32) {
 /// `tinyasr_set_parallel_for` (the same function types: one pool can serve both); NULL: one thread. Call it before
 /// the model is used from more than one thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tinylid_set_parallel_for(h: *mut Handle, f: Option<crate::ffi::ParallelFor>, user: *mut core::ffi::c_void, threads: u32) {
+pub unsafe extern "C" fn tinylid_set_parallel_for(
+    h: *mut Handle,
+    f: Option<crate::ffi::ParallelFor>,
+    user: *mut core::ffi::c_void,
+    threads: u32,
+) {
     let Some(h) = (unsafe { h.as_mut() }) else { return };
     #[cfg(feature = "std")]
     {

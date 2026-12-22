@@ -1,0 +1,28 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      # The same container that makes the releases.
+      - run: docker build -t harf-build packaging
+      - run: |
+          mkdir -p target cargo-home
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_TARGET_DIR=/src/target \
+            -v "$PWD":/src harf-build sh -ec '
+              export CARGO_HOME=/src/cargo-home
+              cargo fmt --all --check
+              cargo clippy --workspace --all-targets --locked -- -D warnings
+              cargo test --workspace --locked'
+      - run: sh -n install.sh

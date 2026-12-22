@@ -18,7 +18,12 @@ pub use cleanup::clean;
 
 /// Another address, for tests and proxies. The key is sent to it.
 pub(crate) fn base() -> String {
-    std::env::var("HARF_GEMINI_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| "https://generativelanguage.googleapis.com".into()).trim_end_matches('/').into()
+    std::env::var("HARF_GEMINI_URL")
+        .ok()
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| "https://generativelanguage.googleapis.com".into())
+        .trim_end_matches('/')
+        .into()
 }
 
 /// An HTTP client with a time limit. It keeps connections open, so a later request skips the

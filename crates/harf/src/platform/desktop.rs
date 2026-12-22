@@ -103,7 +103,24 @@ pub fn focused_window() -> Option<Window> {
 
 /// Terminals paste with Ctrl+Shift+V.
 pub fn is_terminal(class: &str) -> bool {
-    const NAMES: &[&str] = &["alacritty", "kitty", "foot", "ghostty", "wezterm", "konsole", "gnome-terminal", "org.gnome.console", "xterm", "tilix", "terminator", "ptyxis", "com.raggesilver.blackbox", "st-256color", "urxvt", "warp"];
+    const NAMES: &[&str] = &[
+        "alacritty",
+        "kitty",
+        "foot",
+        "ghostty",
+        "wezterm",
+        "konsole",
+        "gnome-terminal",
+        "org.gnome.console",
+        "xterm",
+        "tilix",
+        "terminator",
+        "ptyxis",
+        "com.raggesilver.blackbox",
+        "st-256color",
+        "urxvt",
+        "warp",
+    ];
     let class = class.to_lowercase();
     class == "rio" || class == "st" || NAMES.iter().any(|n| class.contains(n))
 }

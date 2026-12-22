@@ -47,11 +47,13 @@ impl Runtime {
         let mut out = Vec::new();
         for (model, langs) in &picks {
             let bytes = read(model.file)?;
-            let mut asr = Models::load(tinyasr::Files { asr: &bytes, vad: &vad }).map_err(|e| Error::Other(format!("{}: {e}", model.id)))?;
+            let mut asr =
+                Models::load(tinyasr::Files { asr: &bytes, vad: &vad }).map_err(|e| Error::Other(format!("{}: {e}", model.id)))?;
             asr.set_threads(threads());
             let own: Vec<String> = asr.langs().iter().map(|l| (*l).to_owned()).collect();
             // uz means uz_latin and uz_cyrillic too.
-            let langs: Vec<String> = own.into_iter().filter(|l| langs.iter().any(|x| crate::lang::base(x) == crate::lang::base(l))).collect();
+            let langs: Vec<String> =
+                own.into_iter().filter(|l| langs.iter().any(|x| crate::lang::base(x) == crate::lang::base(l))).collect();
             out.push(Loaded { id: model.id, langs, asr });
         }
         let lid = (out.iter().map(|m| m.langs.len()).sum::<usize>() > 1)
@@ -77,7 +79,14 @@ impl Runtime {
         let lid = self.lid.as_ref()?;
         let ours = self.langs();
         let probs = lid.restrict(&lid.predict_parallel(&speech[..speech.len().min(30 * RATE)], lid::Mode::Fast), &ours);
-        let of = |code: &str| lid.languages().iter().zip(&probs).filter(|(l, _)| crate::lang::base(l) == crate::lang::base(code)).map(|(_, p)| *p).sum::<f32>();
+        let of = |code: &str| {
+            lid.languages()
+                .iter()
+                .zip(&probs)
+                .filter(|(l, _)| crate::lang::base(l) == crate::lang::base(code))
+                .map(|(_, p)| *p)
+                .sum::<f32>()
+        };
         // What it gives to languages nobody here speaks says nothing about the choice between ours.
         let odds: Vec<f32> = ours.iter().map(|l| of(l) + 1e-4).collect();
         let all: f32 = odds.iter().sum();
@@ -135,7 +144,12 @@ impl Runtime {
                 Some((r, last)) if last == lang => r.end = w.range.end,
                 Some((r, _)) => {
                     // In the pause between the two, or else at the quietest moment around the change.
-                    let near = if w.range.start > r.end { r.end..w.range.start } else { let mid = usize::midpoint(w.range.start, r.end); mid.saturating_sub(RATE * 7 / 10).max(r.start)..(mid + RATE * 7 / 10).min(w.range.end) };
+                    let near = if w.range.start > r.end {
+                        r.end..w.range.start
+                    } else {
+                        let mid = usize::midpoint(w.range.start, r.end);
+                        mid.saturating_sub(RATE * 7 / 10).max(r.start)..(mid + RATE * 7 / 10).min(w.range.end)
+                    };
                     let cut = quietest(audio, near);
                     r.end = cut;
                     runs.push((cut..w.range.end, *lang));
@@ -195,10 +209,23 @@ impl Runtime {
     /// Speech that gave no words was in another language, or it's lost: looks again. True if that
     /// found something.
     #[allow(clippy::too_many_arguments)]
-    fn fill(&self, audio: &[f32], words: &mut Vec<tinyasr::Word>, range: &Range<usize>, lang: usize, speech: &[(usize, usize)], ours: &[String], phrases: &[String]) -> bool {
+    fn fill(
+        &self,
+        audio: &[f32],
+        words: &mut Vec<tinyasr::Word>,
+        range: &Range<usize>,
+        lang: usize,
+        speech: &[(usize, usize)],
+        ours: &[String],
+        phrases: &[String],
+    ) -> bool {
         let mut any = false;
         for hole in holes(words, range, speech).into_iter().rev() {
-            if let Some(w) = (0..ours.len()).filter(|l| *l != lang).map(|l| self.words(audio, hole.range.clone(), l, ours, phrases)).find(|w| !w.is_empty()) {
+            if let Some(w) = (0..ours.len())
+                .filter(|l| *l != lang)
+                .map(|l| self.words(audio, hole.range.clone(), l, ours, phrases))
+                .find(|w| !w.is_empty())
+            {
                 words.splice(hole.at..hole.at, w);
                 any = true;
             }
@@ -293,7 +320,9 @@ fn settle(windows: &[Window]) -> Vec<usize> {
     let mut from: Vec<Vec<usize>> = Vec::new();
     for pair in windows.windows(2) {
         let cost = if pair[0].stretch == pair[1].stretch { 3.0 } else { 0.6 };
-        let best = |l: usize| (0..n).map(|k| (score[k] - if k == l { 0.0 } else { cost }, k)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, l));
+        let best = |l: usize| {
+            (0..n).map(|k| (score[k] - if k == l { 0.0 } else { cost }, k)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, l))
+        };
         let step: Vec<(f32, usize)> = (0..n).map(best).collect();
         score = step.iter().enumerate().map(|(l, (s, _))| s + ln(&pair[1], l)).collect();
         from.push(step.into_iter().map(|(_, k)| k).collect());
@@ -384,7 +413,9 @@ pub struct Cache(Arc<Mutex<Option<(Vec<String>, Arc<Runtime>)>>>);
 impl Cache {
     pub fn get(&self, languages: &[String]) -> Result<Arc<Runtime>, Error> {
         let mut slot = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((langs, rt)) = slot.as_ref() && langs == languages {
+        if let Some((langs, rt)) = slot.as_ref()
+            && langs == languages
+        {
             return Ok(rt.clone());
         }
         let t = Instant::now();
@@ -421,7 +452,11 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
             None => loaded.langs.iter().map(String::as_str).collect(),
         };
         let clock = Instant::now();
-        let mut s = Session::new(&loaded.asr, &langs, Options { clock: Some(Box::new(move || clock.elapsed().as_secs_f64())), ..Default::default() });
+        let mut s = Session::new(
+            &loaded.asr,
+            &langs,
+            Options { clock: Some(Box::new(move || clock.elapsed().as_secs_f64())), low_cpu: true, ..Default::default() },
+        );
         s.set_context_phrases(&phrases.iter().map(String::as_str).collect::<Vec<_>>(), 0.0);
         s
     };
@@ -434,6 +469,8 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
     let mut ear = Ear::default();
     let mut audio: Vec<f32> = Vec::new();
     let mut look_at = RATE;
+    // The session hears the wrong language, and it's too late for another one.
+    let mut wrong = false;
     let mut ignored = String::new();
     loop {
         // Whatever piled up while the last piece was decoded goes in together.
@@ -458,7 +495,22 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
         // Which language is it by now?
         if several && !end && audio.len() >= look_at {
             look_at = audio.len() + RATE;
-            if let Some(mut runs) = rt.runs(&audio, &mut ear) && let Some((last, lang)) = runs.pop() && Some(lang) != current && (last.len() >= RATE || runs.is_empty()) {
+            if let Some(mut runs) = rt.runs(&audio, &mut ear)
+                && let Some((last, lang)) = runs.pop()
+                && Some(lang) != current
+                && (last.len() >= RATE || runs.is_empty())
+            {
+                // If the key was let go meanwhile, there's no need to start over just for the preview.
+                while let Ok(c) = rx.try_recv() {
+                    match c {
+                        Cmd::Audio(pcm) => audio.extend(to_f32(&pcm)),
+                        Cmd::End => end = true,
+                    }
+                }
+                if end {
+                    wrong = true;
+                    break;
+                }
                 // What came before the change is settled now.
                 before = rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job);
                 (from, settled, current) = (last.start, runs, Some(lang));
@@ -480,18 +532,24 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
     // The session's last pass, and next to it one more look at the languages of the whole. Most of the
     // work is done already if the language was right.
     let runs = std::thread::scope(|s| {
+        if wrong {
+            return rt.runs(&audio, &mut ear);
+        }
         let runs = several.then(|| s.spawn(|| rt.runs(&audio, &mut ear)));
         written.apply(session.finish(), &mut ignored);
         runs.and_then(|r| r.join().ok().flatten())
     });
     let (lang, model) = runs.as_ref().map_or_else(|| rt.main(&[(0..audio.len(), current.unwrap_or(0))]), |r| rt.main(r));
     let text = match runs {
-        Some(runs) if runs.len() != settled.len() + 1 || !same(&settled, &runs) || runs.last().map(|r| r.1) != current => rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job),
+        Some(runs) if wrong || runs.len() != settled.len() + 1 || !same(&settled, &runs) || runs.last().map(|r| r.1) != current => {
+            rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job)
+        }
         _ => {
             if let (true, Some(now)) = (several, current) {
                 // The session's times start where it did.
                 let offset = from as f32 / RATE as f32;
-                let mut words: Vec<tinyasr::Word> = written.words.iter().map(|w| tinyasr::Word { start: w.start + offset, end: w.end + offset, ..w.clone() }).collect();
+                let mut words: Vec<tinyasr::Word> =
+                    written.words.iter().map(|w| tinyasr::Word { start: w.start + offset, end: w.end + offset, ..w.clone() }).collect();
                 if rt.fill(&audio, &mut words, &(from..audio.len()), now, &ear.ranges, &ours, &phrases) {
                     written.done.clear();
                     Written::append(&mut written.done, &words);
@@ -526,7 +584,10 @@ pub fn missing(languages: &[String]) -> Vec<&'static Model> {
 mod tests {
     use super::*;
     fn windows(odds: &[(usize, [f32; 2])]) -> Vec<Window> {
-        odds.iter().enumerate().map(|(i, (stretch, o))| Window { range: i * WINDOW / 2..i * WINDOW / 2 + WINDOW, stretch: *stretch, odds: o.to_vec() }).collect()
+        odds.iter()
+            .enumerate()
+            .map(|(i, (stretch, o))| Window { range: i * WINDOW / 2..i * WINDOW / 2 + WINDOW, stretch: *stretch, odds: o.to_vec() })
+            .collect()
     }
 
     #[test]
@@ -536,13 +597,19 @@ mod tests {
     #[test]
     fn a_real_change_does() {
         assert_eq!(settle(&windows(&[(0, [0.98, 0.02]), (0, [0.97, 0.03]), (1, [0.02, 0.98]), (1, [0.05, 0.95])])), [0, 0, 1, 1]);
-        assert_eq!(settle(&windows(&[(0, [0.99, 0.01]), (0, [0.6, 0.4]), (0, [0.01, 0.99]), (0, [0.01, 0.99])])), [0, 0, 1, 1], "also without a pause");
+        assert_eq!(
+            settle(&windows(&[(0, [0.99, 0.01]), (0, [0.6, 0.4]), (0, [0.01, 0.99]), (0, [0.01, 0.99])])),
+            [0, 0, 1, 1],
+            "also without a pause"
+        );
     }
     #[test]
     fn finds_speech_that_gave_no_words() {
         let w = |start: f32, end: f32| tinyasr::Word { text: "x".into(), start, end, join: false };
         let speech = [(0, RATE * 5)];
-        let found = |words: &[tinyasr::Word]| holes(words, &(0..RATE * 5), &speech).into_iter().map(|h| (h.range.start / 1600, h.range.end / 1600, h.at)).collect::<Vec<_>>();
+        let found = |words: &[tinyasr::Word]| {
+            holes(words, &(0..RATE * 5), &speech).into_iter().map(|h| (h.range.start / 1600, h.range.end / 1600, h.at)).collect::<Vec<_>>()
+        };
         assert_eq!(found(&[w(0.1, 1.0), w(1.2, 2.0), w(3.5, 4.8)]), [(20, 35, 2)]);
         assert_eq!(found(&[]), [(0, 50, 0)]);
         assert_eq!(found(&[w(0.2, 4.9)]), []);

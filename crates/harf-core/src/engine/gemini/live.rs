@@ -69,7 +69,10 @@ impl Session {
             return Some(result(text));
         }
         // Nothing open and nothing new for a moment.
-        if closed && quiet > Duration::from_millis(if late { 1500 } else { 700 }) && (!text.is_empty() || !self.ever_active || since(ended) > Duration::from_secs(6)) {
+        if closed
+            && quiet > Duration::from_millis(if late { 1500 } else { 700 })
+            && (!text.is_empty() || !self.ever_active || since(ended) > Duration::from_secs(6))
+        {
             return Some(result(text));
         }
         // The server never closed the segment: keep what there is once it goes quiet.
@@ -144,7 +147,8 @@ pub fn run(rx: &Receiver<Cmd>, job: &Job, key: &str, on: &OnUpdate) -> Result<Ou
         let mut wait = socket.is_none() && !finished;
         loop {
             let cmd = if std::mem::take(&mut wait) {
-                rx.recv_timeout(Duration::from_millis(20)).map_err(|e| if e == RecvTimeoutError::Timeout { TryRecvError::Empty } else { TryRecvError::Disconnected })
+                rx.recv_timeout(Duration::from_millis(20))
+                    .map_err(|e| if e == RecvTimeoutError::Timeout { TryRecvError::Empty } else { TryRecvError::Disconnected })
             } else {
                 rx.try_recv()
             };

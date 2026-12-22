@@ -165,11 +165,40 @@ pub struct Ui {
 /// Empty state, for pictures and tests: nothing on this computer is read or changed.
 pub fn blank() -> Ui {
     Ui {
-        settings: Settings { set_up: true, ..Default::default() }, page: Page::Home, step: Step::Welcome, l: Lang::En, history: Arc::default(), stats: Stats::default(),
-        search: TextEdit::new(""), open_entry: None, sure_clear: false, words: Vec::new(), word: TextEdit::new(""), heard: TextEdit::new(""), word_error: None, has_key: false, key: TextEdit::new(""),
-        key_check: KeyCheck::Idle, installed: Vec::new(), downloads: HashMap::new(), sources: Vec::new(), mic: None, meter: Bars::new(56.0), mic_heard: false, mic_trouble: false,
-        shortcuts: shortcuts::Status { how: shortcuts::How::Bound, ..Default::default() }, recorder: None, recorder_error: None, recorder_alone: None, doing: Doing::Idle,
-        trial: TextEdit::new(""), open: None, checks: None, toast: None, handle: None, ctl: None,
+        settings: Settings { set_up: true, ..Default::default() },
+        page: Page::Home,
+        step: Step::Welcome,
+        l: Lang::En,
+        history: Arc::default(),
+        stats: Stats::default(),
+        search: TextEdit::new(""),
+        open_entry: None,
+        sure_clear: false,
+        words: Vec::new(),
+        word: TextEdit::new(""),
+        heard: TextEdit::new(""),
+        word_error: None,
+        has_key: false,
+        key: TextEdit::new(""),
+        key_check: KeyCheck::Idle,
+        installed: Vec::new(),
+        downloads: HashMap::new(),
+        sources: Vec::new(),
+        mic: None,
+        meter: Bars::new(56.0),
+        mic_heard: false,
+        mic_trouble: false,
+        shortcuts: shortcuts::Status { how: shortcuts::How::Bound, ..Default::default() },
+        recorder: None,
+        recorder_error: None,
+        recorder_alone: None,
+        doing: Doing::Idle,
+        trial: TextEdit::new(""),
+        open: None,
+        checks: None,
+        toast: None,
+        handle: None,
+        ctl: None,
     }
 }
 
@@ -334,11 +363,16 @@ impl Ui {
     }
 
     pub fn add_word(&mut self) {
-        let word = Word { written: self.word.text.trim().into(), heard: self.heard.text.split([',', '،']).map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect() };
+        let word = Word {
+            written: self.word.text.trim().into(),
+            heard: self.heard.text.split([',', '،']).map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect(),
+        };
         match words::with("", &word) {
             Err(e) => self.word_error = Some(e),
             Ok(_) => {
-                if self.ctl.is_some() && let Err(e) = words::add(&word) {
+                if self.ctl.is_some()
+                    && let Err(e) = words::add(&word)
+                {
                     return self.say(e);
                 }
                 self.words.retain(|w| w.written != word.written);
@@ -390,7 +424,8 @@ impl Ui {
 
     pub fn look_for_models(&mut self) {
         let dir = models::dir();
-        self.installed = models::ALL.iter().chain([&models::VAD, &models::LID]).filter(|m| models::installed(&dir, m)).map(|m| m.id).collect();
+        self.installed =
+            models::ALL.iter().chain([&models::VAD, &models::LID]).filter(|m| models::installed(&dir, m)).map(|m| m.id).collect();
     }
     pub fn missing(&self) -> Vec<&'static Model> {
         models::needed(&self.settings.languages).into_iter().filter(|m| !self.installed.contains(&m.id)).collect()
@@ -411,7 +446,8 @@ impl Ui {
     }
     pub fn download(&mut self) {
         let Some(handle) = self.handle.clone() else { return };
-        let todo: Vec<&'static Model> = self.missing().into_iter().filter(|m| self.downloads.get(m.id).is_none_or(|d| d.trouble.is_some())).collect();
+        let todo: Vec<&'static Model> =
+            self.missing().into_iter().filter(|m| self.downloads.get(m.id).is_none_or(|d| d.trouble.is_some())).collect();
         let stop = Arc::new(AtomicBool::new(false));
         for m in &todo {
             self.downloads.insert(m.id, Download { bytes: 0, trouble: None, stop: stop.clone() });
@@ -445,7 +481,9 @@ impl Ui {
                         }
                     }
                     // Have it loaded by the time the key is pressed.
-                    if s.missing().is_empty() && let Some(ctl) = &s.ctl {
+                    if s.missing().is_empty()
+                        && let Some(ctl) = &s.ctl
+                    {
                         let _ = ctl.send(Msg::Settings(s.settings.clone()));
                     }
                 });
@@ -535,7 +573,9 @@ pub fn on_key(s: &mut Ui, e: &KeyEvent, tx: &mut Tx) -> bool {
         tx.close_window();
         return true;
     }
-    if let Key::Command(c) = &e.key && let Some(n) = c.to_string().parse::<usize>().ok().filter(|n| (1..=8).contains(n)) {
+    if let Key::Command(c) = &e.key
+        && let Some(n) = c.to_string().parse::<usize>().ok().filter(|n| (1..=8).contains(n))
+    {
         s.go(Page::ALL[n - 1]);
         return true;
     }
@@ -558,7 +598,15 @@ fn sidebar(s: &Ui, k: &Kit) -> El {
         if p == Page::Speech || p == Page::About {
             side = side.child(el().key(format!("gap-{}", p.id())).h(14.0));
         }
-        side = side.child(SidebarRow::new(p.name(l)).icon(p.icon()).height(34.0).selected(s.page == p).on_select(move |s: &mut Ui, _| s.go(p)).build(k).key(format!("nav-{}", p.id())));
+        side = side.child(
+            SidebarRow::new(p.name(l))
+                .icon(p.icon())
+                .height(34.0)
+                .selected(s.page == p)
+                .on_select(move |s: &mut Ui, _| s.go(p))
+                .build(k)
+                .key(format!("nav-{}", p.id())),
+        );
     }
     let (dot, state) = match s.doing {
         _ if !s.ready() => (k.c.warning.fg, l.t("Needs setup", "نیاز به راه‌اندازی")),
@@ -576,7 +624,14 @@ fn sidebar(s: &Ui, k: &Kit) -> El {
         .center_y()
         .child(el().key("dot").size(8.0, 8.0).radius(4.0).fill(dot))
         .child(text(state).key("state").font(k.ty.ui).color(k.c.text_muted).grow(1.0).truncate())
-        .child(rune_kit::Switch::new(on).label(l.t("Dictation", "دیکته")).hide_label().on_toggle(|s: &mut Ui| s.change(|x| x.enabled = !x.enabled)).build(k).key("enabled"));
+        .child(
+            rune_kit::Switch::new(on)
+                .label(l.t("Dictation", "دیکته"))
+                .hide_label()
+                .on_toggle(|s: &mut Ui| s.change(|x| x.enabled = !x.enabled))
+                .build(k)
+                .key("enabled"),
+        );
     side.footer(foot).build(k)
 }
 
@@ -594,15 +649,37 @@ pub fn view(s: &Ui, cx: &mut Cx<Ui>) -> El {
             Page::General => pages::general::view(s, k, &mut layer),
             Page::About => pages::about::view(s, k),
         };
-        let content = col().key(format!("scroll-{}", s.page.id())).grow(1.0).h_full().min_h(0.0).scroll(rune::ScrollSpec::default()).child(row().w_full().justify_center().px(36.0).pt(34.0).pb(48.0).child(page)).scroll_bar(k);
-        row().key("app").w_full().h_full().child(col().key("side").w(216.0).h_full().px(10.0).py(10.0).fill(k.c.bg_deep).child(sidebar(s, k))).child(el().key("edge").w(1.0).h_full().fill(k.c.border_muted)).child(content)
+        let content = col()
+            .key(format!("scroll-{}", s.page.id()))
+            .grow(1.0)
+            .h_full()
+            .min_h(0.0)
+            .scroll(rune::ScrollSpec::default())
+            .child(row().w_full().justify_center().px(36.0).pt(34.0).pb(48.0).child(page))
+            .scroll_bar(k);
+        row()
+            .key("app")
+            .w_full()
+            .h_full()
+            .child(col().key("side").w(216.0).h_full().px(10.0).py(10.0).fill(k.c.bg_deep).child(sidebar(s, k)))
+            .child(el().key("edge").w(1.0).h_full().fill(k.c.border_muted))
+            .child(content)
     } else {
         pages::setup::view(s, k, &mut layer)
     };
     if let Some((what, _)) = &s.toast {
         layer.push(
             row().key("toast").absolute(0.0, 0.0).w_full().h_full().justify_center().items_end().pb(28.0).child(
-                row().key("toast-body").px(16.0).h(38.0).radius(19.0).center().fill(k.c.bg_inverse).role("status").transition(crate::ui::rise(8.0)).child(text(what.clone()).font(k.ty.ui_medium).color(k.c.text_inverse)),
+                row()
+                    .key("toast-body")
+                    .px(16.0)
+                    .h(38.0)
+                    .radius(19.0)
+                    .center()
+                    .fill(k.c.bg_inverse)
+                    .role("status")
+                    .transition(crate::ui::rise(8.0))
+                    .child(text(what.clone()).font(k.ty.ui_medium).color(k.c.text_inverse)),
             ),
         );
     }

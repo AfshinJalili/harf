@@ -60,7 +60,8 @@ impl std::ops::Add for Score {
 
 pub fn wer(said: &str, heard: &str) -> Score {
     let (a, b) = (normalize(said), normalize(heard));
-    let (a, b): (Vec<&str>, Vec<&str>) = (a.split(' ').filter(|w| !w.is_empty()).collect(), b.split(' ').filter(|w| !w.is_empty()).collect());
+    let (a, b): (Vec<&str>, Vec<&str>) =
+        (a.split(' ').filter(|w| !w.is_empty()).collect(), b.split(' ').filter(|w| !w.is_empty()).collect());
     Score { errors: distance(&a, &b), total: a.len() }
 }
 /// Spaces don't count: Persian compounds are written both ways.

@@ -30,7 +30,8 @@ fn tcp(host: &str, port: u16) -> Result<TcpStream, String> {
 }
 
 fn proxy() -> Option<(bool, String, u16)> {
-    let var = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))?;
+    let var =
+        ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"].iter().find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))?;
     let (scheme, rest) = var.split_once("://").unwrap_or(("http", &var));
     let rest = rest.trim_end_matches('/');
     let rest = rest.rsplit_once('@').map_or(rest, |(_, r)| r);
@@ -140,9 +141,13 @@ impl Socket {
         match self.0.read() {
             Ok(Message::Text(t)) => Got::Text(t.as_str().into()),
             Ok(Message::Binary(b)) => Got::Text(String::from_utf8_lossy(&b).into_owned()),
-            Ok(Message::Close(c)) => Got::Closed(c.map_or_else(|| "closed".into(), |c| format!("closed {} {}", u16::from(c.code), c.reason))),
+            Ok(Message::Close(c)) => {
+                Got::Closed(c.map_or_else(|| "closed".into(), |c| format!("closed {} {}", u16::from(c.code), c.reason)))
+            }
             Ok(_) => Got::Nothing,
-            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => Got::Nothing,
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                Got::Nothing
+            }
             Err(e) => Got::Closed(e.to_string()),
         }
     }

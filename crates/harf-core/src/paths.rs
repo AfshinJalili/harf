@@ -7,10 +7,7 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
     if let Some(home) = std::env::var_os("HARF_HOME").filter(|v| !v.is_empty()) {
         return PathBuf::from(home).join(fallback.rsplit('/').next().unwrap_or(fallback));
     }
-    let base = std::env::var_os(var)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home().join(fallback));
+    let base = std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback));
     base.join("harf")
 }
 
@@ -56,12 +53,7 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> std::io::Result<()> {
     let name = file.file_name().unwrap_or_default().to_string_lossy();
     let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let result = (|| {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
         f.write_all(data)?;
         f.sync_data()?;
         std::fs::rename(&tmp, &file)
@@ -74,7 +66,5 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> std::io::Result<()> {
 
 /// Milliseconds since 1970.
 pub fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }

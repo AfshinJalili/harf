@@ -57,11 +57,15 @@ fn drop_fillers(text: &str) -> String {
             let word = bare(token);
             if !word.is_empty() && FILLERS.contains(&word.to_lowercase().as_str()) {
                 let ends = token.ends_with(['.', '?', '!', '؟']);
-                if ends && let Some(last) = out.last_mut() && !last.ends_with(['.', '?', '!', '؟']) {
+                if ends
+                    && let Some(last) = out.last_mut()
+                    && !last.ends_with(['.', '?', '!', '؟'])
+                {
                     let mark = token.chars().last().unwrap_or('.');
                     *last = format!("{}{mark}", last.trim_end_matches([',', '،']));
                 }
-                capital |= word.starts_with(char::is_uppercase) && (out.is_empty() || out.last().is_some_and(|l| l.ends_with(['.', '?', '!'])));
+                capital |=
+                    word.starts_with(char::is_uppercase) && (out.is_empty() || out.last().is_some_and(|l| l.ends_with(['.', '?', '!'])));
                 continue;
             }
             out.push(if std::mem::take(&mut capital) { capitalize(token) } else { token.into() });
@@ -131,7 +135,25 @@ fn spoken_punctuation(text: &str) -> String {
 
 /// Endings written with a half-space after a word: کتاب ها, بزرگ تر.
 const SUFFIXES: &[&str] = &[
-    "ها", "های", "هایی", "هام", "هات", "هاش", "هاشون", "هامون", "هاتون", "هایم", "هایت", "هایش", "هایمان", "هایتان", "هایشان", "تر", "ترین", "تری", "ترها",
+    "ها",
+    "های",
+    "هایی",
+    "هام",
+    "هات",
+    "هاش",
+    "هاشون",
+    "هامون",
+    "هاتون",
+    "هایم",
+    "هایت",
+    "هایش",
+    "هایمان",
+    "هایتان",
+    "هایشان",
+    "تر",
+    "ترین",
+    "تری",
+    "ترها",
 ];
 
 fn half_spaces(text: &str) -> String {
@@ -146,7 +168,8 @@ fn half_spaces(text: &str) -> String {
             let word = bare(token);
             let starts_clean = token.starts_with(persian);
             let prefix = matches!(last, "می" | "نمی") && starts_clean && word.chars().count() > 1;
-            let suffix = SUFFIXES.contains(&word) && starts_clean && last.ends_with(persian) && last.chars().count() > 1 && !last.ends_with(ZWNJ);
+            let suffix =
+                SUFFIXES.contains(&word) && starts_clean && last.ends_with(persian) && last.chars().count() > 1 && !last.ends_with(ZWNJ);
             if prefix || suffix {
                 out.push(ZWNJ);
             } else if !out.is_empty() {
@@ -207,7 +230,9 @@ pub fn digits(text: &str, how: Digits) -> String {
                 if t.chars().any(|c| c.is_ascii_alphabetic()) {
                     t.into()
                 } else {
-                    t.chars().map(|c| if c.is_ascii_digit() { char::from_u32('۰' as u32 + (c as u32 - '0' as u32)).unwrap_or(c) } else { c }).collect::<String>()
+                    t.chars()
+                        .map(|c| if c.is_ascii_digit() { char::from_u32('۰' as u32 + (c as u32 - '0' as u32)).unwrap_or(c) } else { c })
+                        .collect::<String>()
                 }
             })
             .collect(),

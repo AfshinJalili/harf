@@ -1,0 +1,23 @@
+name: Something doesn't work
+description: Tell what happened and what you expected
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: What "harf doctor" says
+      description: It checks the desktop, microphone, shortcut and models. It never prints your key or your texts.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: how
+    attributes:
+      label: How did you install Harf?
+      placeholder: AUR, .deb, .rpm, AppImage, install.sh, from source

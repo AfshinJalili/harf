@@ -20,12 +20,15 @@ pub fn view(s: &Ui, k: &Kit) -> El {
             .child(text("Harf  حرف").font(crate::ui::parts::big(k, 20.0, 650.0)).color(k.c.text_base))
             .child(text(l.with("Version {}", "نسخه‌ی {}", env!("CARGO_PKG_VERSION"))).font(k.ty.ui).color(k.c.text_muted))
             .child(
-                text(l.t("In Persian, \"harf\" means both speech and a letter of the alphabet.", "«حرف» هم گفتار است و هم نشانه‌ی نوشتار: همان کاری که این برنامه می‌کند."))
-                    .font(k.ty.ui)
-                    .color(k.c.text_muted)
-                    .wrap()
-                    .align(rune::Align::Center)
-                    .max_w(380.0),
+                text(l.t(
+                    "In Persian, \"harf\" means both speech and a letter of the alphabet.",
+                    "«حرف» هم گفتار است و هم نشانه‌ی نوشتار: همان کاری که این برنامه می‌کند.",
+                ))
+                .font(k.ty.ui)
+                .color(k.c.text_muted)
+                .wrap()
+                .align(rune::Align::Center)
+                .max_w(380.0),
             ),
     );
     let checks = match &s.checks {
@@ -36,7 +39,11 @@ pub fn view(s: &Ui, k: &Kit) -> El {
             None,
             c.iter()
                 .map(|c| {
-                    let (glyph, ink) = match c.state { State::Good => (&icons::CHECK, k.c.success.fg), State::Note => (&icons::INFO, k.c.warning.fg), State::Bad => (&icons::ALERT, k.c.danger.fg) };
+                    let (glyph, ink) = match c.state {
+                        State::Good => (&icons::CHECK, k.c.success.fg),
+                        State::Note => (&icons::INFO, k.c.warning.fg),
+                        State::Bad => (&icons::ALERT, k.c.danger.fg),
+                    };
                     row()
                         .key(c.id)
                         .w_full()
@@ -76,15 +83,42 @@ pub fn view(s: &Ui, k: &Kit) -> El {
         l.t("Free software, under the GPL.", "نرم‌افزار آزاد، با مجوز GPL."),
         vec![
             name,
-            col().key("health").w_full().gap(10.0).child(row().w_full().justify_between().center_y().child(crate::ui::parts::label(k, l.t("Is everything working?", "همه‌چیز درست کار می‌کند؟"))).child(button_with(k, "again", &icons::RETRY, l.t("Check again", "بررسی دوباره"), ButtonVariant::GhostMuted, |s, _| s.check_up()))).child(checks),
+            col()
+                .key("health")
+                .w_full()
+                .gap(10.0)
+                .child(
+                    row()
+                        .w_full()
+                        .justify_between()
+                        .center_y()
+                        .child(crate::ui::parts::label(k, l.t("Is everything working?", "همه‌چیز درست کار می‌کند؟")))
+                        .child(button_with(
+                            k,
+                            "again",
+                            &icons::RETRY,
+                            l.t("Check again", "بررسی دوباره"),
+                            ButtonVariant::GhostMuted,
+                            |s, _| s.check_up(),
+                        )),
+                )
+                .child(checks),
             group(
                 k,
                 "links",
                 None,
                 vec![
                     link("source", l.t("Source code and help", "کد منبع و راهنما"), HOME),
-                    link("tinyasr", l.t("tinyasr, the local speech recognizer", "tinyasr، موتور تشخیص گفتار محلی"), "https://github.com/dkaraush/tinyasr"),
-                    link("rune", l.t("Rune, what this window is drawn with", "Rune، چیزی که این پنجره با آن کشیده شده"), "https://github.com/anomalyco/rune"),
+                    link(
+                        "tinyasr",
+                        l.t("tinyasr, the local speech recognizer", "tinyasr، موتور تشخیص گفتار محلی"),
+                        "https://github.com/dkaraush/tinyasr",
+                    ),
+                    link(
+                        "rune",
+                        l.t("Rune, what this window is drawn with", "Rune، چیزی که این پنجره با آن کشیده شده"),
+                        "https://github.com/anomalyco/rune",
+                    ),
                 ],
             ),
         ],

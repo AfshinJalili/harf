@@ -75,7 +75,12 @@ fn main() {
             let job = Job { settings, key: harf_core::settings::api_key(), ..Default::default() };
             let limit = arg(5).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
             // Goes on where it stopped.
-            let done: Vec<String> = std::fs::read_to_string(out).unwrap_or_default().lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| v["id"].as_str().map(str::to_owned)).collect();
+            let done: Vec<String> = std::fs::read_to_string(out)
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+                .filter_map(|v| v["id"].as_str().map(str::to_owned))
+                .collect();
             let mut file = std::fs::OpenOptions::new().create(true).append(true).open(out).expect("out.jsonl");
             let cache = local::Cache::default();
             let todo: Vec<Clip> = clips(list).into_iter().take(limit).filter(|c| !done.contains(&c.id)).collect();
@@ -113,9 +118,13 @@ fn main() {
         }
         Some("score") => {
             let clips: HashMap<String, Clip> = clips(arg(1).expect("clips.tsv")).into_iter().map(|c| (c.id.clone(), c)).collect();
-            println!("{:<28} {:<5} {:>5} {:>7} {:>7} {:>8} {:>8} {:>7} {:>6}", "file", "lang", "clips", "WER", "CER", "wait p50", "wait p95", "x real", "errors");
+            println!(
+                "{:<28} {:<5} {:>5} {:>7} {:>7} {:>8} {:>8} {:>7} {:>6}",
+                "file", "lang", "clips", "WER", "CER", "wait p50", "wait p95", "x real", "errors"
+            );
             for file in &args[2..] {
-                let rows: Vec<Value> = std::fs::read_to_string(file).expect(file).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+                let rows: Vec<Value> =
+                    std::fs::read_to_string(file).expect(file).lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
                 let mut langs: Vec<String> = rows.iter().filter_map(|r| clips.get(r["id"].as_str()?)).map(|c| c.lang.clone()).collect();
                 langs.sort();
                 langs.dedup();
@@ -133,10 +142,20 @@ fn main() {
                     ms.sort_unstable();
                     let at = |q: usize| ms[(ms.len() - 1) * q / 100];
                     let name = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".jsonl");
-                    println!("{name:<28} {lang:<5} {:>5} {:>6.2}% {:>6.2}% {:>5} ms {:>5} ms {:>6.0}x {bad:>6}", ms.len(), w.rate() * 100.0, c.rate() * 100.0, at(50), at(95), secs * 1000.0 / ms.iter().sum::<u64>().max(1) as f64);
+                    println!(
+                        "{name:<28} {lang:<5} {:>5} {:>6.2}% {:>6.2}% {:>5} ms {:>5} ms {:>6.0}x {bad:>6}",
+                        ms.len(),
+                        w.rate() * 100.0,
+                        c.rate() * 100.0,
+                        at(50),
+                        at(95),
+                        secs * 1000.0 / ms.iter().sum::<u64>().max(1) as f64
+                    );
                 }
             }
         }
-        _ => eprintln!("usage: harf-bench run <clips.tsv> <engine> <out.jsonl> [languages] [limit]\n       harf-bench score <clips.tsv> <out.jsonl>..."),
+        _ => eprintln!(
+            "usage: harf-bench run <clips.tsv> <engine> <out.jsonl> [languages] [limit]\n       harf-bench score <clips.tsv> <out.jsonl>..."
+        ),
     }
 }

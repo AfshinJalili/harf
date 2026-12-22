@@ -57,11 +57,7 @@ impl Vad {
     pub fn from_onnx(b: &[u8]) -> Result<Vad, &'static str> {
         let g = Graph::parse(b)?;
         // weights of the 16 kHz branch: v6 prefixes them with "16k/", v5 with "If_0_then_branch__Inline_0__"
-        let pfx = if g.tensor("16k/stft.forward_basis_buffer").is_ok() {
-            "16k/"
-        } else {
-            "If_0_then_branch__Inline_0__"
-        };
+        let pfx = if g.tensor("16k/stft.forward_basis_buffer").is_ok() { "16k/" } else { "If_0_then_branch__Inline_0__" };
         let w = |name: &str| -> Result<Vec<f32>, &'static str> {
             let mut key = alloc::string::String::from(pfx);
             key.push_str(name);
@@ -76,7 +72,11 @@ impl Vad {
         let mut convs = Vec::new();
         for (i, (cin, cout, stride)) in [(129, 128, 1), (128, 64, 2), (64, 64, 2), (64, 128, 1)].into_iter().enumerate() {
             let wt = wn(&crate::compat::cat_idx("encoder.", i, ".reparam_conv.weight"), cout * cin * 3)?;
-            convs.push(Conv { w: Packed::from_rows(&wt, cout, cin * 3), b: wn(&crate::compat::cat_idx("encoder.", i, ".reparam_conv.bias"), cout)?, stride });
+            convs.push(Conv {
+                w: Packed::from_rows(&wt, cout, cin * 3),
+                b: wn(&crate::compat::cat_idx("encoder.", i, ".reparam_conv.bias"), cout)?,
+                stride,
+            });
         }
         let (bi, bh) = (wn("decoder.rnn.bias_ih", 4 * H)?, wn("decoder.rnn.bias_hh", 4 * H)?);
         Ok(Vad {
@@ -109,7 +109,8 @@ impl Vad {
             f.copy_from_slice(&a[i * 128..i * 128 + 256]);
         }
         let spec = gemm(&frames, t, &self.basis, None);
-        let mut h: Vec<f32> = spec.chunks_exact(258).flat_map(|r| (0..129).map(move |k| (r[k] * r[k] + r[129 + k] * r[129 + k]).sqrt())).collect();
+        let mut h: Vec<f32> =
+            spec.chunks_exact(258).flat_map(|r| (0..129).map(move |k| (r[k] * r[k] + r[129 + k] * r[129 + k]).sqrt())).collect();
         let (mut frames, mut ch) = (t, 129);
         for c in &self.convs {
             let out_t = (frames - 1) / c.stride + 1;

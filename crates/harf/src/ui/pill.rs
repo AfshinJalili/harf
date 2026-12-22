@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use harf_core::settings::{PillPlace, Settings};
-use rune::{Align, Cx, El, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScreenEdge, col, el, icon, row, text};
+use rune::{
+    Align, Cx, El, OverlayHandle, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScreenEdge, col, el, icon, row, text,
+};
 
 use super::mark::{Bars, meter};
 use super::{FIRUZEH, Lang, hex, icons, kit};
@@ -37,7 +39,12 @@ fn placement(s: &Settings) -> OverlayPlacement {
 }
 
 pub fn overlay(s: &Settings) -> OverlaySpec<State> {
-    OverlaySpec::new("harf-pill", SIZE, view).options(OverlayOptions { placement: Some(placement(s)), input: OverlayInput::None, prewarm: true, ..OverlayOptions::default() })
+    OverlaySpec::new("harf-pill", SIZE, view).options(OverlayOptions {
+        placement: Some(placement(s)),
+        input: OverlayInput::None,
+        prewarm: true,
+        ..OverlayOptions::default()
+    })
 }
 
 /// How long a pill stays once there's nothing more to come.
@@ -81,7 +88,10 @@ impl Handle {
     }
     pub fn show(&self, pill: Pill) {
         let turn = self.turn.fetch_add(1, Ordering::Relaxed) + 1;
-        let mine = { let t = self.turn.clone(); move || t.load(Ordering::Relaxed) == turn };
+        let mine = {
+            let t = self.turn.clone();
+            move || t.load(Ordering::Relaxed) == turn
+        };
         let (bars, overlay, since) = (self.bars.clone(), self.overlay.clone(), self.since);
         match &pill {
             Pill::Listening { .. } => bars.level(0.0, 0.0),
@@ -128,7 +138,9 @@ impl Handle {
 
 fn failure(l: Lang, f: Failure) -> &'static str {
     match f {
-        Failure::NoModel => l.t("The speech model isn't here yet. Open Harf to get it.", "مدل گفتار هنوز نیست. حرف را باز کن و دریافتش کن."),
+        Failure::NoModel => {
+            l.t("The speech model isn't here yet. Open Harf to get it.", "مدل گفتار هنوز نیست. حرف را باز کن و دریافتش کن.")
+        }
         Failure::NoKey => l.t("Gemini needs your API key. Open Harf to add it.", "Gemini کلید API لازم دارد. حرف را باز کن و اضافه‌اش کن."),
         Failure::BadKey => l.t("Gemini refused the API key.", "Gemini کلید API را نپذیرفت."),
         Failure::Quota => l.t("The API key's quota is used up. The recording is in History.", "سهمیه‌ی کلید تمام شده. صدا در تاریخچه است."),
@@ -154,10 +166,19 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         body = if s.settings.live_words && !live.is_empty() {
             // One line that keeps its newest words in sight.
             let recent = recent(&live, 58);
-            Some(text(recent.clone()).key("live").font(k.ty.body).color(if matches!(s.pill, Pill::Listening { .. }) { paper } else { soft }).dir_by_paragraph().max_w(430.0))
+            Some(
+                text(recent.clone())
+                    .key("live")
+                    .font(k.ty.body)
+                    .color(if matches!(s.pill, Pill::Listening { .. }) { paper } else { soft })
+                    .dir_by_paragraph()
+                    .max_w(430.0),
+            )
         } else {
             match s.pill {
-                Pill::Listening { latched: true, .. } => Some(say(l.t("Listening. Press again to finish.", "می‌شنوم. برای پایان دوباره بزن.").into(), soft)),
+                Pill::Listening { latched: true, .. } => {
+                    Some(say(l.t("Listening. Press again to finish.", "می‌شنوم. برای پایان دوباره بزن.").into(), soft))
+                }
                 Pill::Listening { .. } => Some(say(l.t("Listening", "می‌شنوم").into(), soft)),
                 _ => Some(say(l.t("Writing", "می‌نویسم").into(), soft)),
             }
@@ -167,11 +188,17 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         }
     } else {
         let (glyph, ink, words): (&'static rune::Icon, _, String) = match &s.pill {
-            Pill::Done { landed: Landed::Pasted, words } => (&icons::CHECK, voice, if *words == 1 { l.t("1 word", "۱ کلمه").into() } else { l.with("{} words", "{} کلمه", words) }),
-            Pill::Done { landed: Landed::Copied, .. } if s.settings.insert == harf_core::settings::Insert::Clipboard => (&icons::COPY, voice, l.t("Copied", "کپی شد").into()),
+            Pill::Done { landed: Landed::Pasted, words } => {
+                (&icons::CHECK, voice, if *words == 1 { l.t("1 word", "۱ کلمه").into() } else { l.with("{} words", "{} کلمه", words) })
+            }
+            Pill::Done { landed: Landed::Copied, .. } if s.settings.insert == harf_core::settings::Insert::Clipboard => {
+                (&icons::COPY, voice, l.t("Copied", "کپی شد").into())
+            }
             Pill::Done { .. } => (&icons::COPY, voice, l.t("Copied. Press Ctrl+V to paste it.", "کپی شد. برای چسباندن Ctrl+V بزن.").into()),
             Pill::Nothing(Nothing::Cancelled) => (&icons::CLOSE, soft, l.t("Cancelled", "لغو شد").into()),
-            Pill::Nothing(Nothing::TooShort) => (&icons::MIC, soft, l.t("Too short. Hold the key while you talk.", "خیلی کوتاه بود. موقع حرف زدن کلید را نگه دار.").into()),
+            Pill::Nothing(Nothing::TooShort) => {
+                (&icons::MIC, soft, l.t("Too short. Hold the key while you talk.", "خیلی کوتاه بود. موقع حرف زدن کلید را نگه دار.").into())
+            }
             Pill::Nothing(Nothing::Silence) => (&icons::MIC, soft, l.t("Didn't hear anything", "چیزی نشنیدم").into()),
             Pill::Failed(f) => (&icons::ALERT, hex(0xF2_8B7D), failure(l, *f).into()),
             _ => (&icons::CHECK, soft, String::new()),

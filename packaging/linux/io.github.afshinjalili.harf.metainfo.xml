@@ -11,7 +11,7 @@
     <p>Hold a key, talk, and let go. Harf writes what you said where your cursor is.</p>
     <p>Speech is recognized on your own computer, without the internet, or by Google Gemini with your own API key. Harf hears which language you speak, also when you switch halfway through.</p>
     <ul>
-      <li>75 languages on your computer, each in a download of about 35 MB</li>
+      <li>73 languages on your computer, each in a download of about 35 MB</li>
       <li>Words show up while you talk</li>
       <li>A searchable history, so nothing you said gets lost</li>
       <li>Your own list of names and terms, spelled the way you want</li>

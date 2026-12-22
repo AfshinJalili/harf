@@ -46,8 +46,14 @@ pub fn read_wav(b: &[u8]) -> Result<Vec<i16>, &'static str> {
                 }
                 let data = &b[body..b.len().min(body.saturating_add(size))];
                 let mono: Vec<f32> = match (kind, bits) {
-                    (1, 16) => data.chunks_exact(2 * ch).map(|f| f.chunks_exact(2).map(|s| f32::from(i16::from_le_bytes([s[0], s[1]])) / 32768.0).sum::<f32>() / ch as f32).collect(),
-                    (3, 32) => data.chunks_exact(4 * ch).map(|f| f.chunks_exact(4).map(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]])).sum::<f32>() / ch as f32).collect(),
+                    (1, 16) => data
+                        .chunks_exact(2 * ch)
+                        .map(|f| f.as_chunks::<2>().0.iter().map(|s| f32::from(i16::from_le_bytes(*s)) / 32768.0).sum::<f32>() / ch as f32)
+                        .collect(),
+                    (3, 32) => data
+                        .chunks_exact(4 * ch)
+                        .map(|f| f.as_chunks::<4>().0.iter().map(|s| f32::from_le_bytes(*s)).sum::<f32>() / ch as f32)
+                        .collect(),
                     _ => return Err("only 16-bit or float WAV files"),
                 };
                 let mono = if rate as usize == RATE { mono } else { tinyasr::lid::resample(&mono, rate, RATE as u32) };

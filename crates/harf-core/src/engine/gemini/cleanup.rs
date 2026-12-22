@@ -10,10 +10,15 @@ use super::{Error, Job, generate, prompt};
 
 /// Opens connections while the user talks, so cleanup doesn't pay for the handshake.
 pub fn warm_up(agent: &ureq::Agent, key: &str, models: &[String]) {
-    for model in models.iter().take(2).cloned() {
+    for model in models.iter().take(2) {
+        let model = model.clone();
         let (agent, key) = (agent.clone(), key.to_owned());
         std::thread::spawn(move || {
-            let _ = agent.get(format!("{}/v1beta/models/{model}", super::base())).header("x-goog-api-key", key).call().map(|mut r| r.body_mut().read_to_string());
+            let _ = agent
+                .get(format!("{}/v1beta/models/{model}", super::base()))
+                .header("x-goog-api-key", key)
+                .call()
+                .map(|mut r| r.body_mut().read_to_string());
         });
     }
 }
@@ -43,7 +48,8 @@ pub fn clean(agent: &ureq::Agent, job: &Job, key: &str, raw: &str) -> Option<Str
     loop {
         let due = STARTS.get(sent).map(|ms| Duration::from_millis(*ms));
         if due.is_some_and(|d| start.elapsed() >= d) || (sent == back && sent < plan.len()) {
-            let (agent, key, model, system, parts, tx) = (agent.clone(), key.to_owned(), plan[sent].clone(), system.clone(), parts.clone(), tx.clone());
+            let (agent, key, model, system, parts, tx) =
+                (agent.clone(), key.to_owned(), plan[sent].clone(), system.clone(), parts.clone(), tx.clone());
             std::thread::spawn(move || {
                 let out = generate(&agent, &key, &model, &system, parts, give_up);
                 let _ = tx.send((model, out));
@@ -54,7 +60,12 @@ pub fn clean(agent: &ureq::Agent, job: &Job, key: &str, raw: &str) -> Option<Str
         let until = due.unwrap_or(give_up).min(give_up);
         match rx.recv_timeout(until.saturating_sub(start.elapsed())) {
             Ok((model, Ok(text))) if plausible(raw, &text) => {
-                crate::log!("cleanup: {model}, {} ms, {} -> {} letters", start.elapsed().as_millis(), raw.chars().count(), text.chars().count());
+                crate::log!(
+                    "cleanup: {model}, {} ms, {} -> {} letters",
+                    start.elapsed().as_millis(),
+                    raw.chars().count(),
+                    text.chars().count()
+                );
                 return Some(text);
             }
             Ok((model, out)) => {

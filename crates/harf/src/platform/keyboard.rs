@@ -6,11 +6,21 @@ use std::time::Duration;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_registry, wl_seat};
 use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
-use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1 as Manager, zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as Keyboard};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
+    zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1 as Manager, zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as Keyboard,
+};
 
 struct State;
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
-    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 delegate_noop!(State: ignore wl_seat::WlSeat);
 delegate_noop!(State: Manager);
@@ -47,7 +57,10 @@ fn memfd(data: &str) -> std::io::Result<OwnedFd> {
 
 /// Whether the desktop allows it: wlroots compositors and Hyprland do, GNOME and KDE don't.
 pub fn available() -> bool {
-    Connection::connect_to_env().ok().and_then(|c| registry_queue_init::<State>(&c).ok()).is_some_and(|(g, _)| g.contents().clone_list().iter().any(|g| g.interface == "zwp_virtual_keyboard_manager_v1"))
+    Connection::connect_to_env()
+        .ok()
+        .and_then(|c| registry_queue_init::<State>(&c).ok())
+        .is_some_and(|(g, _)| g.contents().clone_list().iter().any(|g| g.interface == "zwp_virtual_keyboard_manager_v1"))
 }
 
 /// Ctrl+V, or Ctrl+Shift+V.

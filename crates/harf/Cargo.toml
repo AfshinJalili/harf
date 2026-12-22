@@ -24,3 +24,6 @@ wl-clipboard-rs = "0.9"
 
 [dev-dependencies]
 tungstenite = { version = "0.27", default-features = false, features = ["handshake"] }
+
+[lints]
+workspace = true

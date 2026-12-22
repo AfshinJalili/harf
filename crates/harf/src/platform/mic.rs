@@ -35,14 +35,12 @@ impl Mic {
     pub fn open(source: &str, to: impl Fn(Heard) + Send + 'static) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let (flag, source) = (stop.clone(), source.to_owned());
-        let _ = std::thread::Builder::new()
-            .name("microphone".into())
-            .spawn(move || {
-                if let Some(file) = std::env::var_os("HARF_AUDIO_FIXTURE") {
-                    return fixture(std::path::Path::new(&file), &flag, &to);
-                }
-                record(&source, &flag, &to);
-            });
+        let _ = std::thread::Builder::new().name("microphone".into()).spawn(move || {
+            if let Some(file) = std::env::var_os("HARF_AUDIO_FIXTURE") {
+                return fixture(std::path::Path::new(&file), &flag, &to);
+            }
+            record(&source, &flag, &to);
+        });
         Self { stop }
     }
 }
@@ -163,7 +161,14 @@ pub fn sources() -> Vec<Source> {
 /// Caps ALSA's "Internal Mic Boost". Some laptop microphones hum at +20 and +30 dB, louder than
 /// the voice. Needs `amixer`; without it nothing happens.
 pub fn cap_boost(step: u8) {
-    let run = |args: &[&str]| std::process::Command::new("amixer").args(args).stderr(std::process::Stdio::null()).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let run = |args: &[&str]| {
+        std::process::Command::new("amixer")
+            .args(args)
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
     let cards = std::fs::read_to_string("/proc/asound/cards").unwrap_or_default();
     for card in cards.lines().filter_map(|l| l.split_whitespace().next()).filter(|c| c.parse::<u32>().is_ok()) {
         let Some(now) = run(&["-c", card, "sget", "Internal Mic Boost"]) else { return };

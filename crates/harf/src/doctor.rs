@@ -29,8 +29,12 @@ pub fn checks() -> Vec<Check> {
     let (state, what) = match desktop::desktop() {
         desktop::Desktop::Hyprland => (State::Good, "Hyprland".into()),
         desktop::Desktop::Sway => (State::Good, "Sway".into()),
-        desktop::Desktop::Wayland if keyboard::available() => (State::Note, "Wayland. Harf can't tell which window has the focus here.".into()),
-        desktop::Desktop::Wayland => (State::Note, "This desktop doesn't let apps paste. The text stays on the clipboard, for Ctrl+V.".into()),
+        desktop::Desktop::Wayland if keyboard::available() => {
+            (State::Note, "Wayland. Harf can't tell which window has the focus here.".into())
+        }
+        desktop::Desktop::Wayland => {
+            (State::Note, "This desktop doesn't let apps paste. The text stays on the clipboard, for Ctrl+V.".into())
+        }
         desktop::Desktop::X11 => (State::Bad, "X11. Harf needs a Wayland desktop.".into()),
         desktop::Desktop::None => (State::Bad, "No desktop session.".into()),
     };
@@ -41,7 +45,9 @@ pub fn checks() -> Vec<Check> {
     match (sources.is_empty(), chosen) {
         (true, _) => add("microphone", ("Microphone", "میکروفون"), State::Bad, "None found.".into()),
         (_, Some(m)) => add("microphone", ("Microphone", "میکروفون"), State::Good, m.label.clone()),
-        (_, None) => add("microphone", ("Microphone", "میکروفون"), State::Note, "The one you chose isn't connected; the default one is used.".into()),
+        (_, None) => {
+            add("microphone", ("Microphone", "میکروفون"), State::Note, "The one you chose isn't connected; the default one is used.".into())
+        }
     }
 
     let missing = models::missing(&models::dir(), &s.languages);
@@ -73,7 +79,11 @@ pub fn checks() -> Vec<Check> {
 pub fn print() -> bool {
     let checks = checks();
     for c in &checks {
-        let sign = match c.state { State::Good => "\x1b[32m✓\x1b[0m", State::Note => "\x1b[33m!\x1b[0m", State::Bad => "\x1b[31m✗\x1b[0m" };
+        let sign = match c.state {
+            State::Good => "\x1b[32m✓\x1b[0m",
+            State::Note => "\x1b[33m!\x1b[0m",
+            State::Bad => "\x1b[31m✗\x1b[0m",
+        };
         println!("{sign} {:<14} {}", c.name.0, c.what);
     }
     checks.iter().all(|c| c.state != State::Bad)

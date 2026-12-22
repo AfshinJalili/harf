@@ -92,7 +92,11 @@ fn gemini(live: Option<&'static str>, cleaned: Option<&'static str>, batch: Opti
                         head.push(b[0]);
                     }
                     let head = String::from_utf8_lossy(&head).to_string();
-                    let field = |n: &str| head.lines().find_map(|l| l.to_lowercase().starts_with(&n.to_lowercase()).then(|| l.split_once(':').unwrap().1.trim().to_owned()));
+                    let field = |n: &str| {
+                        head.lines().find_map(|l| {
+                            l.to_lowercase().starts_with(&n.to_lowercase()).then(|| l.split_once(':').unwrap().1.trim().to_owned())
+                        })
+                    };
                     if let Some(key) = field("sec-websocket-key") {
                         write!(s, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n", tungstenite::handshake::derive_accept_key(key.as_bytes())).unwrap();
                         return talk(s, live);
@@ -100,7 +104,13 @@ fn gemini(live: Option<&'static str>, cleaned: Option<&'static str>, batch: Opti
                     let mut body = vec![0; field("content-length").and_then(|n| n.parse().ok()).unwrap_or(0)];
                     s.read_exact(&mut body).unwrap();
                     let audio = String::from_utf8_lossy(&body).contains("inlineData");
-                    let (code, out) = match if head.starts_with("GET") { Some("") } else if audio { batch } else { cleaned } {
+                    let (code, out) = match if head.starts_with("GET") {
+                        Some("")
+                    } else if audio {
+                        batch
+                    } else {
+                        cleaned
+                    } {
                         Some(t) => (200, serde_json::json!({"candidates": [{"content": {"parts": [{"text": t}]}}]})),
                         None => (500, serde_json::json!({"error": {"message": "no"}})),
                     };
@@ -117,7 +127,12 @@ fn talk(mut s: std::net::TcpStream, live: Option<&'static str>) {
     let frame = move |s: &mut std::net::TcpStream, v: serde_json::Value| {
         let d = v.to_string();
         let mut out = vec![0x81];
-        if d.len() < 126 { out.push(d.len() as u8) } else { out.push(126); out.extend((d.len() as u16).to_be_bytes()) }
+        if d.len() < 126 {
+            out.push(d.len() as u8)
+        } else {
+            out.push(126);
+            out.extend((d.len() as u16).to_be_bytes())
+        }
         out.extend(d.as_bytes());
         let _ = s.write_all(&out);
     };
@@ -128,8 +143,16 @@ fn talk(mut s: std::net::TcpStream, live: Option<&'static str>) {
             return;
         }
         let len = match h[1] & 127 {
-            126 => { let mut b = [0; 2]; s.read_exact(&mut b).unwrap(); u16::from_be_bytes(b) as usize }
-            127 => { let mut b = [0; 8]; s.read_exact(&mut b).unwrap(); u64::from_be_bytes(b) as usize }
+            126 => {
+                let mut b = [0; 2];
+                s.read_exact(&mut b).unwrap();
+                u16::from_be_bytes(b) as usize
+            }
+            127 => {
+                let mut b = [0; 8];
+                s.read_exact(&mut b).unwrap();
+                u64::from_be_bytes(b) as usize
+            }
             n => n as usize,
         };
         let mut mask = [0; 4];
@@ -178,7 +201,17 @@ impl Desk {
             News::Words { text, tail } => lock(&w).push(format!("{text}{tail}")),
             _ => {}
         });
-        let tx = Controller::launch(Parts { hands: hands.clone(), news, sounds: Player::new(), models: local::Cache::default(), escape: Box::new(|_| {}), tells_holds: false }, settings);
+        let tx = Controller::launch(
+            Parts {
+                hands: hands.clone(),
+                news,
+                sounds: Player::new(),
+                models: local::Cache::default(),
+                escape: Box::new(|_| {}),
+                tells_holds: false,
+            },
+            settings,
+        );
         Self { tx, hands, pills, fell_back, seen, _turn: turn }
     }
     fn ask(&self, r: Request) -> Response {
@@ -208,7 +241,11 @@ impl Desk {
 }
 
 fn window(class: &str) -> Fake {
-    Fake { window: Mutex::new(Some(Window { id: "1".into(), class: class.into(), title: "Notes".into() })), board: Mutex::new("what I copied before".into()), ..Default::default() }
+    Fake {
+        window: Mutex::new(Some(Window { id: "1".into(), class: class.into(), title: "Notes".into() })),
+        board: Mutex::new("what I copied before".into()),
+        ..Default::default()
+    }
 }
 fn online() -> Settings {
     Settings { mode: Mode::Online, set_up: true, fall_back: false, languages: vec!["fa".into(), "en".into()], ..Default::default() }
@@ -234,10 +271,16 @@ fn pastes_puts_the_clipboard_back_and_remembers() {
     assert_eq!(d.typed(), [("useEffect hook".to_owned(), false)]);
     assert_eq!(*lock(&d.hands.board), "what I copied before");
     let e = &History::default().list("")[0];
-    assert_eq!((e.text.as_str(), e.heard.as_str(), e.status, e.app.as_str(), e.audio), ("useEffect hook", "use effect hook", Status::Pasted, "firefox", false));
+    assert_eq!(
+        (e.text.as_str(), e.heard.as_str(), e.status, e.app.as_str(), e.audio),
+        ("useEffect hook", "use effect hook", Status::Pasted, "firefox", false)
+    );
     assert_eq!(Stats::load().total().words, 2);
     let log = std::fs::read_to_string(harf_core::log::path()).unwrap();
-    assert!(!log.contains("useEffect") && !log.contains("use effect") && !log.contains("test-key"), "the log holds no text and no key: {log}");
+    assert!(
+        !log.contains("useEffect") && !log.contains("use effect") && !log.contains("test-key"),
+        "the log holds no text and no key: {log}"
+    );
 }
 
 #[test]
@@ -379,7 +422,12 @@ fn an_apps_rule_can_switch_it_off_there() {
 fn a_modifier_key_opens_the_microphone_before_its_sure() {
     let turn = home();
     server(gemini(Some("early words"), None, None));
-    let d = Desk::new(turn, Settings { cleanup: false, shortcut: "Right Ctrl".into(), trigger: Trigger::Hold, ..online() }, window("x"), &tone());
+    let d = Desk::new(
+        turn,
+        Settings { cleanup: false, shortcut: "Right Ctrl".into(), trigger: Trigger::Hold, ..online() },
+        window("x"),
+        &tone(),
+    );
     d.tx.send(Msg::Key(Input::Down)).unwrap();
     std::thread::sleep(Duration::from_millis(100));
     assert!(lock(&d.pills).is_empty(), "nothing is shown yet");

@@ -40,7 +40,9 @@ pub fn render(s: Sound, volume: f32) -> Vec<i16> {
             let t = i as f32 / RATE as f32;
             let attack = (t / 0.004).min(1.0);
             let decay = (-t * 18.0).exp();
-            let tone = (TAU * hz * t).sin() + 0.28 * (TAU * hz * 2.0 * t).sin() * (-t * 30.0).exp() + 0.12 * (TAU * hz * 3.98 * t).sin() * (-t * 60.0).exp();
+            let tone = (TAU * hz * t).sin()
+                + 0.28 * (TAU * hz * 2.0 * t).sin() * (-t * 30.0).exp()
+                + 0.12 * (TAU * hz * 3.98 * t).sin() * (-t * 60.0).exp();
             out[at + i] += tone * attack * decay;
         }
         at += (RATE as f32 * (ms + gap) / 1000.0) as usize;

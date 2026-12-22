@@ -46,7 +46,12 @@ pub fn label(k: &Kit, t: &str) -> El {
 }
 
 fn words(k: &Kit, title: &str, about: &str) -> El {
-    let mut w = col().key("words").grow(1.0).min_w(0.0).gap(3.0).child(text(title.to_owned()).key("title").font(k.ty.body_medium).color(k.c.text_base).wrap());
+    let mut w = col()
+        .key("words")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(3.0)
+        .child(text(title.to_owned()).key("title").font(k.ty.body_medium).color(k.c.text_base).wrap());
     if !about.is_empty() {
         w = w.child(text(about.to_owned()).key("about").font(k.ty.ui).color(k.c.text_muted).wrap());
     }
@@ -84,15 +89,45 @@ pub fn toggle(k: &Kit, key: &str, title: &str, about: &str, on: bool, f: impl Fn
 pub fn button(k: &Kit, key: &str, words: &str, variant: ButtonVariant, f: impl Fn(&mut Ui, &mut Tx) + 'static) -> El {
     Button::new(words).variant(variant).control_size(ControlSize::Large).on_press(f).build(k).key(key.to_owned())
 }
-pub fn button_with(k: &Kit, key: &str, glyph: &'static Icon, words: &str, variant: ButtonVariant, f: impl Fn(&mut Ui, &mut Tx) + 'static) -> El {
-    Button::new(words).leading_with(move |c| icon(glyph, 15.0).color(c)).variant(variant).control_size(ControlSize::Large).on_press(f).build(k).key(key.to_owned())
+pub fn button_with(
+    k: &Kit,
+    key: &str,
+    glyph: &'static Icon,
+    words: &str,
+    variant: ButtonVariant,
+    f: impl Fn(&mut Ui, &mut Tx) + 'static,
+) -> El {
+    Button::new(words)
+        .leading_with(move |c| icon(glyph, 15.0).color(c))
+        .variant(variant)
+        .control_size(ControlSize::Large)
+        .on_press(f)
+        .build(k)
+        .key(key.to_owned())
 }
 pub fn icon_button(k: &Kit, key: &str, glyph: &'static Icon, help: &str, f: impl Fn(&mut Ui, &mut Tx) + 'static) -> El {
-    IconButton::from_el_with(move |c| icon(glyph, 16.0).color(c)).variant(IconButtonVariant::GhostMuted).label(help).help(help).side(30.0).on_press(f).build(k).key(key.to_owned())
+    IconButton::from_el_with(move |c| icon(glyph, 16.0).color(c))
+        .variant(IconButtonVariant::GhostMuted)
+        .label(help)
+        .help(help)
+        .side(30.0)
+        .on_press(f)
+        .build(k)
+        .key(key.to_owned())
 }
 
 /// A choice from a list that opens. `options`: value and what's shown.
-pub fn select(s: &Ui, k: &Kit, layer: &mut Vec<El>, key: &'static str, what: &str, options: &[(String, String)], current: &str, width: f32, f: impl Fn(&mut Ui, &str) + Clone + 'static) -> El {
+pub fn select(
+    s: &Ui,
+    k: &Kit,
+    layer: &mut Vec<El>,
+    key: &'static str,
+    what: &str,
+    options: &[(String, String)],
+    current: &str,
+    width: f32,
+    f: impl Fn(&mut Ui, &str) + Clone + 'static,
+) -> El {
     let shown: Vec<&str> = options.iter().map(|(_, l)| l.as_str()).collect();
     let now = options.iter().find(|(v, _)| v == current).map(|(_, l)| l.as_str());
     let values: Vec<(String, String)> = options.to_vec();
@@ -117,7 +152,11 @@ pub fn select(s: &Ui, k: &Kit, layer: &mut Vec<El>, key: &'static str, what: &st
 
 /// A few choices side by side. `options`: what's shown, in order.
 pub fn segments(k: &Kit, key: &str, what: &str, options: &[&str], current: usize, f: impl Fn(&mut Ui, usize) + Clone + 'static) -> El {
-    let control = rune_kit::SegmentedControl::new(options, Some(current)).key(key).label(what).fit().on_pick(move |s: &mut Ui, i, _: &mut Tx| f(s, i));
+    let control = rune_kit::SegmentedControl::new(options, Some(current))
+        .key(key)
+        .label(what)
+        .fit()
+        .on_pick(move |s: &mut Ui, i, _: &mut Tx| f(s, i));
     (0..options.len()).fold(control, |c, i| c.segment_key(i, format!("{key}-{i}"))).build(k)
 }
 

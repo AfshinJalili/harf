@@ -27,7 +27,9 @@ use core::f64::consts::PI;
 
 #[cfg(not(feature = "std"))]
 use crate::compat::{F32Ext, F64Ext};
-use crate::kernels::{Linear, Packed, Quant, Weight, gelu_inplace, gemm, gemm_attn_qk, gemm_attn_wv, layer_norm_inplace, ln, softmax_inplace};
+use crate::kernels::{
+    Linear, Packed, Quant, Weight, gelu_inplace, gemm, gemm_attn_qk, gemm_attn_wv, layer_norm_inplace, ln, softmax_inplace,
+};
 use crate::par;
 use crate::pool::{clear, give};
 
@@ -80,9 +82,9 @@ pub struct Model {
     heads: usize,
     langs: Vec<String>,
     sisters: Vec<Vec<usize>>, // per language: its close languages (see `restrict`)
-    mel_filters: Packed, // n_mels x N_BINS
-    fft: Fft400,         // 400-point Hann-windowed FFT (16 x 25 Cooley-Tukey)
-    pos: Vec<f32>,       // MAX_POS x d sinusoids
+    mel_filters: Packed,      // n_mels x N_BINS
+    fft: Fft400,              // 400-point Hann-windowed FFT (16 x 25 Cooley-Tukey)
+    pos: Vec<f32>,            // MAX_POS x d sinusoids
     conv1: Linear,
     conv2: Linear,
     layers: Vec<Layer>,
@@ -127,7 +129,11 @@ impl<'a> Reader<'a> {
     }
 
     fn f32s(&mut self, n: usize) -> Result<Vec<f32>, &'static str> {
-        Ok(self.take(n.checked_mul(4).ok_or("model file truncated")?)?.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+        Ok(self
+            .take(n.checked_mul(4).ok_or("model file truncated")?)?
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect())
     }
 
     /// A tensor as written by export_rust.py: f32, or 4-bit with an fp16 scale per `group` weights.
@@ -144,11 +150,8 @@ impl<'a> Reader<'a> {
                 if group == 0 || n % group != 0 || n % 2 != 0 {
                     return Err("bad quantization group");
                 }
-                let scales: Vec<f32> = self
-                    .take(n / group * 2)?
-                    .chunks_exact(2)
-                    .map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]])))
-                    .collect();
+                let scales: Vec<f32> =
+                    self.take(n / group * 2)?.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect();
                 let packed = self.take(n / 2)?;
                 (0..n).map(|i| (((packed[i / 2] >> (4 * (i % 2))) & 15) as f32 - 8.0) * scales[i / group]).collect()
             }
@@ -173,11 +176,8 @@ impl<'a> Reader<'a> {
                 if group == 0 || n % group != 0 || n % 2 != 0 {
                     return Err("bad quantization group");
                 }
-                let scales: Vec<f32> = self
-                    .take(n / group * 2)?
-                    .chunks_exact(2)
-                    .map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]])))
-                    .collect();
+                let scales: Vec<f32> =
+                    self.take(n / group * 2)?.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect();
                 let packed = self.take(n / 2)?;
                 if cols % group == 0 && group % 16 == 0 {
                     let gpr = cols / group;
@@ -195,7 +195,8 @@ impl<'a> Reader<'a> {
                     );
                     Ok(Weight::Int(q))
                 } else {
-                    let data: Vec<f32> = (0..n).map(|i| (((packed[i / 2] >> (4 * (i % 2))) & 15) as f32 - 8.0) * scales[i / group]).collect();
+                    let data: Vec<f32> =
+                        (0..n).map(|i| (((packed[i / 2] >> (4 * (i % 2))) & 15) as f32 - 8.0) * scales[i / group]).collect();
                     Ok(Weight::F32(Packed::from_rows(&data, rows, cols)))
                 }
             }
@@ -226,11 +227,8 @@ impl<'a> Reader<'a> {
                     if group == 0 || n % group != 0 || n % 2 != 0 {
                         return Err("bad quantization group");
                     }
-                    let scales: Vec<f32> = r
-                        .take(n / group * 2)?
-                        .chunks_exact(2)
-                        .map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]])))
-                        .collect();
+                    let scales: Vec<f32> =
+                        r.take(n / group * 2)?.chunks_exact(2).map(|c| f16_to_f32(u16::from_le_bytes([c[0], c[1]]))).collect();
                     let packed = r.take(n / 2)?;
                     Ok((1, group, scales, packed, Vec::new()))
                 }
@@ -671,8 +669,7 @@ impl Model {
         layer_norm(&mut x, d, &self.ln_out.0, &self.ln_out.1);
 
         // attention pooling over the frames that saw real audio
-        let mut score: Vec<f32> =
-            x.chunks_exact(d).take(valid).map(|r| dot(r, &self.pool) + self.pool_b[0]).collect();
+        let mut score: Vec<f32> = x.chunks_exact(d).take(valid).map(|r| dot(r, &self.pool) + self.pool_b[0]).collect();
         softmax(&mut score);
         let mut pooled = vec![0.0; d];
         for (r, w) in x.chunks_exact(d).zip(&score) {
@@ -1134,7 +1131,8 @@ mod parallel_tests {
     /// the crate; skipped without one).
     #[test]
     fn parallel_matches_serial() {
-        let path = std::env::var("TINYLID_MODEL").unwrap_or_else(|_| String::from(concat!(env!("CARGO_MANIFEST_DIR"), "/models/tinylid.bin")));
+        let path =
+            std::env::var("TINYLID_MODEL").unwrap_or_else(|_| String::from(concat!(env!("CARGO_MANIFEST_DIR"), "/models/tinylid.bin")));
         let Ok(bytes) = std::fs::read(path) else { return };
         let mut model = Model::from_bytes(&bytes).unwrap();
         let audio: Vec<f32> = (0..12 * SAMPLE_RATE as usize).map(|i| (i as f32 * 0.013).sin() * (i as f32 * 0.0007).cos() * 0.4).collect();

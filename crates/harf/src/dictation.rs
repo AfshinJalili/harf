@@ -35,10 +35,16 @@ const ARMED: Duration = Duration::from_secs(3);
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pill {
     Hidden,
-    Listening { online: bool, latched: bool },
+    Listening {
+        online: bool,
+        latched: bool,
+    },
     Transcribing,
     CleaningUp,
-    Done { landed: Landed, words: usize },
+    Done {
+        landed: Landed,
+        words: usize,
+    },
     /// Nothing was said, or it was cancelled.
     Nothing(Nothing),
     Failed(Failure),
@@ -88,7 +94,10 @@ pub enum Doing {
 pub enum News {
     Pill(Pill),
     Level(f32),
-    Words { text: String, tail: String },
+    Words {
+        text: String,
+        tail: String,
+    },
     FellBack,
     Doing(Doing),
     /// The history or the statistics changed.
@@ -187,8 +196,19 @@ impl Controller {
     pub fn launch(parts: Parts, settings: Settings) -> Sender<Msg> {
         let (tx, rx) = channel();
         let mut me = Self {
-            rx, tx: tx.clone(), parts: Arc::new(parts), alone: false, settings: Arc::new(Settings::default()), gesture: Gesture::default(), recording: None,
-            serial: 0, finishing: 0, turns: Arc::default(), cancelled: Arc::default(), newest: 0, on_screen: Arc::default(),
+            rx,
+            tx: tx.clone(),
+            parts: Arc::new(parts),
+            alone: false,
+            settings: Arc::new(Settings::default()),
+            gesture: Gesture::default(),
+            recording: None,
+            serial: 0,
+            finishing: 0,
+            turns: Arc::default(),
+            cancelled: Arc::default(),
+            newest: 0,
+            on_screen: Arc::default(),
         };
         me.take(settings);
         std::thread::Builder::new().name("dictation".into()).spawn(move || me.run()).expect("a thread");
@@ -217,7 +237,9 @@ impl Controller {
 
     fn take(&mut self, s: Settings) {
         self.alone = s.shortcut.parse::<Shortcut>().is_ok_and(|k| k.alone());
-        let load = s.set_up && (s.mode == Mode::Local || s.fall_back) && (self.settings.languages != s.languages || !self.settings.set_up || self.settings.mode != s.mode);
+        let load = s.set_up
+            && (s.mode == Mode::Local || s.fall_back)
+            && (self.settings.languages != s.languages || !self.settings.set_up || self.settings.mode != s.mode);
         self.settings = Arc::new(s);
         self.news(News::Settings(self.settings.clone()));
         self.tell_doing();
@@ -357,8 +379,12 @@ impl Controller {
         }
         let job = Job { words: words::load(), key: settings::api_key(), window: (window.class, window.title), settings };
         let trouble = match job.settings.mode {
-            Mode::Local if !local::missing(&job.settings.languages).is_empty() || job.settings.languages.is_empty() => Some(Failure::NoModel),
-            Mode::Online if job.key.is_none() && !(job.settings.fall_back && local::missing(&job.settings.languages).is_empty()) => Some(Failure::NoKey),
+            Mode::Local if !local::missing(&job.settings.languages).is_empty() || job.settings.languages.is_empty() => {
+                Some(Failure::NoModel)
+            }
+            Mode::Online if job.key.is_none() && !(job.settings.fall_back && local::missing(&job.settings.languages).is_empty()) => {
+                Some(Failure::NoKey)
+            }
             _ => None,
         };
         if let Some(f) = trouble {
@@ -443,7 +469,9 @@ impl Controller {
 
     /// The key is up: listen a moment longer, then finish.
     fn stop(&mut self) {
-        if let Some(Recording { talk: Some(t), .. }) = &mut self.recording && t.ends.is_none() {
+        if let Some(Recording { talk: Some(t), .. }) = &mut self.recording
+            && t.ends.is_none()
+        {
             t.ends = Some(Instant::now() + TAIL);
         }
     }
@@ -480,7 +508,8 @@ impl Controller {
         self.finishing += 1;
         self.tell_doing();
         self.turns.join(r.serial);
-        let (parts, turns, cancelled, tx, me, screen) = (self.parts.clone(), self.turns.clone(), self.cancelled.clone(), self.tx.clone(), r.serial, self.on_screen.clone());
+        let (parts, turns, cancelled, tx, me, screen) =
+            (self.parts.clone(), self.turns.clone(), self.cancelled.clone(), self.tx.clone(), r.serial, self.on_screen.clone());
         // Another dictation may be on screen by the time this one is done.
         std::thread::spawn(move || {
             let is_cancelled = || lock(&cancelled).contains(&me);
@@ -521,7 +550,12 @@ impl Controller {
         let history = History::default();
         let Some(entry) = history.get(id) else { return Response::error("there's no such dictation") };
         let Some(pcm) = history.audio(id) else { return Response::error("its recording wasn't kept") };
-        let job = Job { settings: (*self.settings).clone(), words: words::load(), key: settings::api_key(), window: (entry.app.clone(), String::new()) };
+        let job = Job {
+            settings: (*self.settings).clone(),
+            words: words::load(),
+            key: settings::api_key(),
+            window: (entry.app.clone(), String::new()),
+        };
         self.finishing += 1;
         self.tell_doing();
         let (parts, tx) = (self.parts.clone(), self.tx.clone());
@@ -627,7 +661,8 @@ fn complete(parts: &Parts, talk: Talk, pcm: &[i16], cancelled: &dyn Fn() -> bool
     let s = &job.settings;
     let secs = pcm.len() as f32 / RATE as f32;
     let history = History::default();
-    let mut entry = Entry { id: format!("{begun_ms}-{}", std::process::id()), at: begun_ms, secs, app: job.window.0.clone(), ..Default::default() };
+    let mut entry =
+        Entry { id: format!("{begun_ms}-{}", std::process::id()), at: begun_ms, secs, app: job.window.0.clone(), ..Default::default() };
     // Kept until there is text, so nothing that was said can get lost.
     let audible = audio::audible(pcm);
     if s.history && audible {
@@ -684,7 +719,17 @@ fn complete(parts: &Parts, talk: Talk, pcm: &[i16], cancelled: &dyn Fn() -> bool
     }
     let landed = insert(&*parts.hands, &entry.text, s);
     let words = entry.text.split_whitespace().count();
-    log!("{secs:.1} s of audio, {} {}, text after {} ms, {words} words, {}", entry.engine, entry.model, took.as_millis(), match &landed { Ok(Landed::Pasted) => "pasted", Ok(Landed::Copied) => "copied", Err(_) => "not copied" });
+    log!(
+        "{secs:.1} s of audio, {} {}, text after {} ms, {words} words, {}",
+        entry.engine,
+        entry.model,
+        took.as_millis(),
+        match &landed {
+            Ok(Landed::Pasted) => "pasted",
+            Ok(Landed::Copied) => "copied",
+            Err(_) => "not copied",
+        }
+    );
     if s.history {
         entry.status = if landed == Ok(Landed::Pasted) { Status::Pasted } else { Status::Copied };
         let _ = history.save(&entry);

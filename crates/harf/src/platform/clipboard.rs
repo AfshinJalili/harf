@@ -23,7 +23,10 @@ pub fn save() -> Option<Saved> {
         if !mime.contains('/') && !matches!(mime.as_str(), "UTF8_STRING" | "STRING" | "TEXT") {
             continue;
         }
-        let Ok((pipe, _)) = paste::get_contents(paste::ClipboardType::Regular, paste::Seat::Unspecified, paste::MimeType::Specific(&mime)) else { continue };
+        let Ok((pipe, _)) = paste::get_contents(paste::ClipboardType::Regular, paste::Seat::Unspecified, paste::MimeType::Specific(&mime))
+        else {
+            continue;
+        };
         let mut data = Vec::new();
         pipe.take(MOST + 1).read_to_end(&mut data).ok()?;
         total += data.len() as u64;
@@ -36,7 +39,8 @@ pub fn save() -> Option<Saved> {
 }
 
 pub fn restore(saved: Saved) -> bool {
-    let sources = saved.0.into_iter().map(|(mime, data)| MimeSource { source: Source::Bytes(data), mime_type: MimeType::Specific(mime) }).collect();
+    let sources =
+        saved.0.into_iter().map(|(mime, data)| MimeSource { source: Source::Bytes(data), mime_type: MimeType::Specific(mime) }).collect();
     Options::new().copy_multi(sources).is_ok()
 }
 

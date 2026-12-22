@@ -105,7 +105,8 @@ impl History {
         if e.id != stem || !valid(stem) {
             return None;
         }
-        if e.status == Status::Working && crate::paths::now_ms().saturating_sub(e.at) > STALE.as_millis() as u64 + (e.secs * 1000.0) as u64 {
+        if e.status == Status::Working && crate::paths::now_ms().saturating_sub(e.at) > STALE.as_millis() as u64 + (e.secs * 1000.0) as u64
+        {
             e.status = Status::Failed;
             e.error = "interrupted".into();
         }

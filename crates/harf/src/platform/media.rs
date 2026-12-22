@@ -17,7 +17,16 @@ fn call(bus: &Connection, player: &str, method: &str) -> bool {
 
 pub fn pause() {
     let Ok(bus) = Connection::session_timeout(LIMIT) else { return };
-    let Ok(names) = bus.call::<(), Vec<String>>(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &(), LIMIT) else { return };
+    let Ok(names) = bus.call::<(), Vec<String>>(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "ListNames",
+        &(),
+        LIMIT,
+    ) else {
+        return;
+    };
     for name in names.into_iter().filter(|n| n.starts_with("org.mpris.MediaPlayer2.")) {
         let playing = bus.get_property::<String>(&name, PATH, PLAYER, "PlaybackStatus", LIMIT).is_ok_and(|s| s == "Playing");
         if playing && call(&bus, &name, "Pause") {

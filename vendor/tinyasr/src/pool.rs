@@ -109,7 +109,8 @@ mod imp {
             return None;
         }
         let mut p = lock();
-        let i = (0..p.free_i8.len()).filter(|&i| (n..=2 * n).contains(&p.free_i8[i].capacity())).min_by_key(|&i| p.free_i8[i].capacity())?;
+        let i =
+            (0..p.free_i8.len()).filter(|&i| (n..=2 * n).contains(&p.free_i8[i].capacity())).min_by_key(|&i| p.free_i8[i].capacity())?;
         let v = p.free_i8.swap_remove(i);
         p.kept_i8 -= v.capacity();
         Some(v)

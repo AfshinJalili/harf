@@ -27,10 +27,7 @@ fn parse_line(line: &str) -> Option<Word> {
     }
     let (written, heard) = line.split_once(" = ").unwrap_or((line, ""));
     let written = squash(written);
-    (!written.is_empty()).then(|| Word {
-        written,
-        heard: heard.split([',', '،']).map(squash).filter(|h| !h.is_empty()).collect(),
-    })
+    (!written.is_empty()).then(|| Word { written, heard: heard.split([',', '،']).map(squash).filter(|h| !h.is_empty()).collect() })
 }
 
 pub fn parse(text: &str) -> Vec<Word> {

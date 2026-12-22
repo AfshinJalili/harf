@@ -44,11 +44,22 @@ impl Stats {
         d.secs += secs;
     }
     pub fn total(&self) -> Day {
-        self.days.values().fold(Day::default(), |a, d| Day { dictations: a.dictations + d.dictations, words: a.words + d.words, secs: a.secs + d.secs })
+        self.days.values().fold(Day::default(), |a, d| Day {
+            dictations: a.dictations + d.dictations,
+            words: a.words + d.words,
+            secs: a.secs + d.secs,
+        })
     }
     /// The last `n` days up to `now`, oldest first, empty ones included.
     pub fn last(&self, n: u64, now: u64) -> Vec<(String, Day)> {
-        (0..n).rev().map(|i| day(now.saturating_sub(i * 86_400_000))).map(|k| { let d = self.days.get(&k).copied().unwrap_or_default(); (k, d) }).collect()
+        (0..n)
+            .rev()
+            .map(|i| day(now.saturating_sub(i * 86_400_000)))
+            .map(|k| {
+                let d = self.days.get(&k).copied().unwrap_or_default();
+                (k, d)
+            })
+            .collect()
     }
 }
 impl Day {

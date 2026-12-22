@@ -5,7 +5,9 @@ use std::sync::mpsc::Sender;
 
 use harf_core::history::{Entry, Status};
 use harf_core::settings::{Mode, Settings};
-use rune::{Align, Cursor, Cx, El, KeyPolicy, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScreenEdge, col, el, icon, row, text};
+use rune::{
+    Align, Cursor, Cx, El, KeyPolicy, OverlayInput, OverlayOptions, OverlayPlacement, OverlaySpec, ScreenEdge, col, el, icon, row, text,
+};
 use rune_kit::{Kit, SegmentedControl, Switch};
 
 use super::mark::mark;
@@ -32,7 +34,16 @@ pub struct State {
 }
 
 pub fn blank() -> State {
-    State { settings: Settings::default(), history: Arc::default(), doing: Doing::Idle, open: false, copied: None, ctl: None, close: None, window: None }
+    State {
+        settings: Settings::default(),
+        history: Arc::default(),
+        doing: Doing::Idle,
+        open: false,
+        copied: None,
+        ctl: None,
+        close: None,
+        window: None,
+    }
 }
 
 impl State {
@@ -100,23 +111,53 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             .color(k.c.text_base)
             .grow(1.0),
         )
-        .child(Switch::new(s.settings.enabled).label(l.t("Dictation", "دیکته")).hide_label().on_toggle(|s: &mut State| s.change(|x| x.enabled = !x.enabled)).build(k).key("enabled"));
+        .child(
+            Switch::new(s.settings.enabled)
+                .label(l.t("Dictation", "دیکته"))
+                .hide_label()
+                .on_toggle(|s: &mut State| s.change(|x| x.enabled = !x.enabled))
+                .build(k)
+                .key("enabled"),
+        );
     let mode = el().key("mode").px(16.0).pb(14.0).child(
-        SegmentedControl::new(&[l.t("On this computer", "روی همین کامپیوتر"), "Gemini"], Some(usize::from(s.settings.mode == Mode::Online)))
-            .label(l.t("Where speech is recognized", "محل تشخیص گفتار"))
-            .width(Some(WIDTH - 32.0))
-            .on_pick(|s: &mut State, i, _: &mut rune::Tx| s.change(|x| x.mode = if i == 0 { Mode::Local } else { Mode::Online }))
-            .build(k),
+        SegmentedControl::new(
+            &[l.t("On this computer", "روی همین کامپیوتر"), "Gemini"],
+            Some(usize::from(s.settings.mode == Mode::Online)),
+        )
+        .label(l.t("Where speech is recognized", "محل تشخیص گفتار"))
+        .width(Some(WIDTH - 32.0))
+        .on_pick(|s: &mut State, i, _: &mut rune::Tx| s.change(|x| x.mode = if i == 0 { Mode::Local } else { Mode::Online }))
+        .build(k),
     );
     let rule = |key: &'static str| el().key(key).w_full().h(1.0).fill(k.c.border_muted);
     let texts: Vec<&Entry> = s.history.iter().filter(|e| !e.text.is_empty() || e.status == Status::Failed).take(RECENT).collect();
     let list = if texts.is_empty() {
-        col().key("none").w_full().py(34.0).px(24.0).items_center().child(text(l.t("Your last dictations show up here.", "آخرین دیکته‌هایت اینجا می‌آیند.")).font(k.ty.ui).color(k.c.text_muted).wrap().align(rune::Align::Center))
+        col().key("none").w_full().py(34.0).px(24.0).items_center().child(
+            text(l.t("Your last dictations show up here.", "آخرین دیکته‌هایت اینجا می‌آیند."))
+                .font(k.ty.ui)
+                .color(k.c.text_muted)
+                .wrap()
+                .align(rune::Align::Center),
+        )
     } else {
         col().key("list").w_full().padding(6.0).gap(2.0).children(texts.into_iter().map(|e| recent(s, k, l, e)))
     };
     let foot = |key: &'static str, glyph: &'static rune::Icon, name: &'static str, f: fn(&mut State)| {
-        row().key(key).role("button").label(name).focusable(true).h(34.0).px(10.0).gap(8.0).radius(8.0).center_y().hover(k.c.hover).cursor(Cursor::Pointer).on_press(f).child(icon(glyph, 15.0).color(k.c.icon_muted)).child(text(name).font(k.ty.ui).color(k.c.text_base))
+        row()
+            .key(key)
+            .role("button")
+            .label(name)
+            .focusable(true)
+            .h(34.0)
+            .px(10.0)
+            .gap(8.0)
+            .radius(8.0)
+            .center_y()
+            .hover(k.c.hover)
+            .cursor(Cursor::Pointer)
+            .on_press(f)
+            .child(icon(glyph, 15.0).color(k.c.icon_muted))
+            .child(text(name).font(k.ty.ui).color(k.c.text_base))
     };
     let feet = row()
         .key("feet")
@@ -147,7 +188,11 @@ fn recent(s: &State, k: &Kit, l: Lang, e: &Entry) -> El {
     let failed = e.status == Status::Failed;
     let copied = s.copied.as_deref() == Some(&e.id);
     let t = harf_core::log::local(e.at);
-    let what = if failed { l.t("This one didn't work out. Try it again in History.", "این یکی به نتیجه نرسید. در تاریخچه دوباره امتحانش کن.").to_owned() } else { e.text.clone() };
+    let what = if failed {
+        l.t("This one didn't work out. Try it again in History.", "این یکی به نتیجه نرسید. در تاریخچه دوباره امتحانش کن.").to_owned()
+    } else {
+        e.text.clone()
+    };
     let (id, words) = (e.id.clone(), e.text.clone());
     row()
         .key(e.id.clone())
@@ -171,6 +216,20 @@ fn recent(s: &State, k: &Kit, l: Lang, e: &Entry) -> El {
                 s.copied = Some(id.clone());
             }
         })
-        .child(text(what).key("text").font(k.ty.ui).color(if failed { k.c.danger.fg } else { k.c.text_base }).wrap().max_lines(2).dir_by_paragraph().grow(1.0).min_w(0.0))
-        .child(if copied { icon(&icons::CHECK, 15.0).key("copied").color(k.c.text_accent) } else { text(l.digits(format!("{:02}:{:02}", t.tm_hour, t.tm_min))).key("time").font(k.ty.small).color(k.c.text_faint) })
+        .child(
+            text(what)
+                .key("text")
+                .font(k.ty.ui)
+                .color(if failed { k.c.danger.fg } else { k.c.text_base })
+                .wrap()
+                .max_lines(2)
+                .dir_by_paragraph()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(if copied {
+            icon(&icons::CHECK, 15.0).key("copied").color(k.c.text_accent)
+        } else {
+            text(l.digits(format!("{:02}:{:02}", t.tm_hour, t.tm_min))).key("time").font(k.ty.small).color(k.c.text_faint)
+        })
 }

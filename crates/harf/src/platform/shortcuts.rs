@@ -47,10 +47,36 @@ const ALONE: &[(&str, &str, &str)] = &[
     ("Left Super", "Super_L", "SUPER"),
 ];
 const NAMED: &[(&str, &str)] = &[
-    ("Space", "space"), ("Tab", "Tab"), ("Enter", "Return"), ("Esc", "Escape"), ("Insert", "Insert"), ("Delete", "Delete"), ("Home", "Home"), ("End", "End"),
-    ("Page Up", "Prior"), ("Page Down", "Next"), ("Pause", "Pause"), ("Scroll Lock", "Scroll_Lock"), ("Print", "Print"), ("Menu", "Menu"), ("Up", "Up"), ("Down", "Down"),
-    ("Left", "Left"), ("Right", "Right"), ("Backspace", "BackSpace"), ("`", "grave"), ("-", "minus"), ("=", "equal"), ("[", "bracketleft"), ("]", "bracketright"),
-    ("\\", "backslash"), (";", "semicolon"), ("'", "apostrophe"), (",", "comma"), (".", "period"), ("/", "slash"),
+    ("Space", "space"),
+    ("Tab", "Tab"),
+    ("Enter", "Return"),
+    ("Esc", "Escape"),
+    ("Insert", "Insert"),
+    ("Delete", "Delete"),
+    ("Home", "Home"),
+    ("End", "End"),
+    ("Page Up", "Prior"),
+    ("Page Down", "Next"),
+    ("Pause", "Pause"),
+    ("Scroll Lock", "Scroll_Lock"),
+    ("Print", "Print"),
+    ("Menu", "Menu"),
+    ("Up", "Up"),
+    ("Down", "Down"),
+    ("Left", "Left"),
+    ("Right", "Right"),
+    ("Backspace", "BackSpace"),
+    ("`", "grave"),
+    ("-", "minus"),
+    ("=", "equal"),
+    ("[", "bracketleft"),
+    ("]", "bracketright"),
+    ("\\", "backslash"),
+    (";", "semicolon"),
+    ("'", "apostrophe"),
+    (",", "comma"),
+    (".", "period"),
+    ("/", "slash"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +120,8 @@ impl std::str::FromStr for Shortcut {
         } else {
             return Err(Bad::Unknown);
         };
-        let types = out.key.len() == 1 || NAMED[..5].iter().chain(&NAMED[14..]).any(|(_, x)| *x == out.key) && !matches!(out.key.as_str(), "Escape");
+        let types = out.key.len() == 1
+            || NAMED[..5].iter().chain(&NAMED[14..]).any(|(_, x)| *x == out.key) && !matches!(out.key.as_str(), "Escape");
         if (types || out.key == "Escape") && !(out.ctrl || out.alt || out.logo) {
             return Err(Bad::Bare);
         }
@@ -131,18 +158,32 @@ impl Shortcut {
     fn hyprland(&self, sep: &str) -> (String, String) {
         let mods = match self.modifier() {
             Some((_, _, m)) => (*m).to_owned(),
-            None => [(self.logo, "SUPER"), (self.ctrl, "CTRL"), (self.alt, "ALT"), (self.shift, "SHIFT")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(sep),
+            None => [(self.logo, "SUPER"), (self.ctrl, "CTRL"), (self.alt, "ALT"), (self.shift, "SHIFT")]
+                .iter()
+                .filter(|(on, _)| *on)
+                .map(|(_, n)| *n)
+                .collect::<Vec<_>>()
+                .join(sep),
         };
         (mods, self.key.clone())
     }
     fn mask(&self) -> u64 {
         match self.modifier() {
-            Some((_, _, m)) => match *m { "SHIFT" => 1, "CTRL" => 4, "ALT" => 8, _ => 64 },
+            Some((_, _, m)) => match *m {
+                "SHIFT" => 1,
+                "CTRL" => 4,
+                "ALT" => 8,
+                _ => 64,
+            },
             None => u64::from(self.shift) | u64::from(self.ctrl) << 2 | u64::from(self.alt) << 3 | u64::from(self.logo) << 6,
         }
     }
     fn sway(&self) -> String {
-        let mods = [(self.logo, "Mod4+"), (self.ctrl, "Ctrl+"), (self.alt, "Mod1+"), (self.shift, "Shift+")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<String>();
+        let mods = [(self.logo, "Mod4+"), (self.ctrl, "Ctrl+"), (self.alt, "Mod1+"), (self.shift, "Shift+")]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, n)| *n)
+            .collect::<String>();
         format!("{mods}{}", self.key)
     }
     /// As Rune's portal shortcuts want it.
@@ -245,7 +286,15 @@ struct Globals {
     on: OnEvent,
 }
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Globals {
-    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 delegate_noop!(Globals: Manager);
 impl Dispatch<Global, Event> for Globals {
@@ -273,7 +322,10 @@ fn serve_globals(on: OnEvent) -> Result<(), String> {
     let h = queue.handle();
     let manager: Manager = globals.bind(&h, 1..=1, ()).map_err(|e| e.to_string())?;
     let mut state = Globals { on };
-    let mine: Vec<Global> = GLOBALS.iter().map(|(id, event, what)| manager.register_shortcut((*id).into(), "harf".into(), format!("Harf: {what}"), String::new(), &h, *event)).collect();
+    let mine: Vec<Global> = GLOBALS
+        .iter()
+        .map(|(id, event, what)| manager.register_shortcut((*id).into(), "harf".into(), format!("Harf: {what}"), String::new(), &h, *event))
+        .collect();
     queue.roundtrip(&mut state).map_err(|e| e.to_string())?;
     let _ = std::thread::Builder::new().name("global shortcuts".into()).spawn(move || {
         while queue.blocking_dispatch(&mut state).is_ok() {}
@@ -317,7 +369,10 @@ fn lua(binds: &[Bind]) -> String {
         let (mods, key) = b.key.hyprland(" + ");
         let keys = if mods.is_empty() { key } else { format!("{mods} + {key}") };
         let options: String = b.options.iter().map(|o| format!("{o} = true, ")).collect();
-        out += &format!(" harf_binds[#harf_binds + 1] = hl.bind(\"{keys}\", hl.dsp.global(\"harf:{}\"), {{ {options}description = \"Harf\" }})", b.global);
+        out += &format!(
+            " harf_binds[#harf_binds + 1] = hl.bind(\"{keys}\", hl.dsp.global(\"harf:{}\"), {{ {options}description = \"Harf\" }})",
+            b.global
+        );
     }
     out
 }
@@ -332,7 +387,17 @@ fn keywords(old: &[Shortcut], binds: &[Bind]) -> Vec<String> {
     }
     for b in binds {
         let (mods, key) = b.key.hyprland(" ");
-        let flags: String = b.options.iter().map(|o| match *o { "ignore_mods" => 'i', "non_consuming" => 'n', "long_press" => 'o', "release" => 'r', _ => 't' }).collect();
+        let flags: String = b
+            .options
+            .iter()
+            .map(|o| match *o {
+                "ignore_mods" => 'i',
+                "non_consuming" => 'n',
+                "long_press" => 'o',
+                "release" => 'r',
+                _ => 't',
+            })
+            .collect();
         out.push(format!("keyword bind{flags}d {mods}, {key}, Harf, global, harf:{}", b.global));
     }
     out
@@ -341,8 +406,15 @@ fn keywords(old: &[Shortcut], binds: &[Bind]) -> Vec<String> {
 /// What else this key does, from Hyprland's list of binds.
 fn conflict(list: &Value, key: &Shortcut) -> Option<String> {
     list.as_array()?.iter().find_map(|b| {
-        let same = b["key"].as_str().is_some_and(|k| k.eq_ignore_ascii_case(&key.key)) && b["modmask"].as_u64() == Some(key.mask()) && b["release"] != true;
-        let what = [&b["description"], &b["arg"]].iter().filter_map(|v| v.as_str()).find(|s| !s.is_empty() && s.parse::<u32>().is_err()).unwrap_or("another shortcut").to_owned();
+        let same = b["key"].as_str().is_some_and(|k| k.eq_ignore_ascii_case(&key.key))
+            && b["modmask"].as_u64() == Some(key.mask())
+            && b["release"] != true;
+        let what = [&b["description"], &b["arg"]]
+            .iter()
+            .filter_map(|v| v.as_str())
+            .find(|s| !s.is_empty() && s.parse::<u32>().is_err())
+            .unwrap_or("another shortcut")
+            .to_owned();
         (same && what != "Harf").then_some(what)
     })
 }
@@ -405,7 +477,11 @@ fn run_hyprland(rx: &Receiver<Cmd>, again: Sender<Cmd>, on: &OnEvent, status: &O
 fn run_sway(rx: &Receiver<Cmd>, again: Sender<Cmd>, status: &OnStatus) {
     // A config reload drops our binds here too.
     let _ = std::thread::Builder::new().name("sway events".into()).spawn(move || {
-        let mut child = std::process::Command::new("swaymsg").args(["-t", "subscribe", "-m", r#"["workspace"]"#]).stdout(std::process::Stdio::piped()).spawn().ok()?;
+        let mut child = std::process::Command::new("swaymsg")
+            .args(["-t", "subscribe", "-m", r#"["workspace"]"#])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .ok()?;
         for line in BufReader::new(child.stdout.take()?).lines().map_while(Result::ok) {
             if line.replace(' ', "").contains("\"change\":\"reload\"") && again.send(Cmd::Again).is_err() {
                 break;
@@ -417,7 +493,13 @@ fn run_sway(rx: &Receiver<Cmd>, again: Sender<Cmd>, status: &OnStatus) {
     let me = std::env::current_exe().map_or_else(|_| "harf".into(), |p| p.display().to_string());
     let (mut wanted, mut esc) = (Wanted::default(), false);
     let mut bound: Vec<String> = Vec::new();
-    let run = |c: &str| sway(0, c).and_then(|r| r[0]["success"].as_bool().map(|ok| if ok { None } else { Some(r[0]["error"].as_str().unwrap_or("refused").to_owned()) })).unwrap_or(Some("Sway didn't answer".into()));
+    let run = |c: &str| {
+        sway(0, c)
+            .and_then(|r| {
+                r[0]["success"].as_bool().map(|ok| if ok { None } else { Some(r[0]["error"].as_str().unwrap_or("refused").to_owned()) })
+            })
+            .unwrap_or(Some("Sway didn't answer".into()))
+    };
     while let Ok(cmd) = rx.recv() {
         let mut quit = None;
         match cmd {
@@ -431,16 +513,20 @@ fn run_sway(rx: &Receiver<Cmd>, again: Sender<Cmd>, status: &OnStatus) {
             run(&format!("unbindsym {b}"));
         }
         let mut error = None;
-        let mut bind = |keys: String, command: &str| {
-            match run(&format!("bindsym {keys} exec '{me}' {command}")) {
-                None => bound.push(keys.replace("--no-repeat ", "")),
-                e => error = e,
-            }
+        let mut bind = |keys: String, command: &str| match run(&format!("bindsym {keys} exec '{me}' {command}")) {
+            None => bound.push(keys.replace("--no-repeat ", "")),
+            e => error = e,
         };
         if let Some(k) = &wanted.dictate {
             bind(format!("--no-repeat {}", k.sway()), "key down");
             // Releasing a modifier happens with that modifier still held.
-            let mods = match k.key.as_str() { "Control_R" | "Control_L" => "Ctrl+", "Alt_R" | "Alt_L" => "Mod1+", "Shift_R" => "Shift+", "Super_R" | "Super_L" => "Mod4+", _ => "" };
+            let mods = match k.key.as_str() {
+                "Control_R" | "Control_L" => "Ctrl+",
+                "Alt_R" | "Alt_L" => "Mod1+",
+                "Shift_R" => "Shift+",
+                "Super_R" | "Super_L" => "Mod4+",
+                _ => "",
+            };
             bind(format!("--release {mods}{}", k.sway()), "key up");
         }
         if let Some(k) = &wanted.paste_last {
@@ -471,7 +557,17 @@ mod tests {
         }
         assert_eq!(s("right ctrl"), s("Right Ctrl"));
         assert_eq!(s("win + shift + f13").to_string(), "Super+Shift+F13");
-        for (t, e) in [("d", Bad::Bare), ("Shift+D", Bad::Bare), ("Space", Bad::Bare), ("Esc", Bad::Bare), (",", Bad::Bare), ("F25", Bad::Unknown), ("Hyper+X", Bad::Unknown), ("", Bad::Unknown), ("Ctrl", Bad::Unknown)] {
+        for (t, e) in [
+            ("d", Bad::Bare),
+            ("Shift+D", Bad::Bare),
+            ("Space", Bad::Bare),
+            ("Esc", Bad::Bare),
+            (",", Bad::Bare),
+            ("F25", Bad::Unknown),
+            ("Hyper+X", Bad::Unknown),
+            ("", Bad::Unknown),
+            ("Ctrl", Bad::Unknown),
+        ] {
             assert_eq!(t.parse::<Shortcut>(), Err(e), "{t}");
         }
     }
@@ -484,7 +580,10 @@ mod tests {
         assert!(code.contains(r#"hl.dsp.global("harf:held"), { ignore_mods = true, non_consuming = true, long_press = true,"#));
         assert!(code.contains(r#"hl.bind("SUPER + SHIFT + v", hl.dsp.global("harf:paste-last")"#));
         let old = Wanted { dictate: Some(s("F9")), paste_last: None };
-        assert_eq!(keywords(&[s("F9")], &binds(&old, None)), ["keyword unbind , F9", "keyword bindd , F9, Harf, global, harf:down", "keyword bindrtind , F9, Harf, global, harf:up"]);
+        assert_eq!(
+            keywords(&[s("F9")], &binds(&old, None)),
+            ["keyword unbind , F9", "keyword bindd , F9, Harf, global, harf:down", "keyword bindrtind , F9, Harf, global, harf:up"]
+        );
     }
 
     #[test]

@@ -22,12 +22,7 @@ pub fn write(line: &str) {
         if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX) {
             let _ = std::fs::rename(&path, path.with_extension("log.1"));
         }
-        *file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(&path)
-            .ok();
+        *file = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&path).ok();
     }
     if let Some(f) = file.as_mut() {
         let _ = writeln!(f, "{} {line}", stamp(crate::paths::now_ms()));

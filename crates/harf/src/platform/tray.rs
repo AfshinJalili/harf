@@ -25,7 +25,8 @@ fn pixels(doing: Doing, light: bool) -> Vec<u8> {
         _ if light => [0x1A, 0x1F, 0x26],
         _ => [0xF6, 0xF3, 0xEC],
     };
-    let bars: [(f32, f32); 3] = if doing == Doing::Recording { [(4.5, 7.0), (1.5, 13.0), (4.5, 7.0)] } else { [(1.5, 13.0), (5.5, 5.0), (1.5, 13.0)] };
+    let bars: [(f32, f32); 3] =
+        if doing == Doing::Recording { [(4.5, 7.0), (1.5, 13.0), (4.5, 7.0)] } else { [(1.5, 13.0), (5.5, 5.0), (1.5, 13.0)] };
     let fade = if doing == Doing::Off { 0.4 } else { 1.0 };
     let k = SIZE as f32 / 16.0;
     let mut out = Vec::with_capacity((SIZE * SIZE * 4) as usize);
@@ -68,7 +69,9 @@ pub struct Icon {
 
 impl Icon {
     pub fn new(l: Lang, enabled: bool, light: bool, on: impl Fn(Pick) + Send + Sync + 'static) -> Option<Self> {
-        let spec = TraySpec::new(crate::APP_ID, "Harf", icon(if enabled { Doing::Idle } else { Doing::Off }, light)).tooltip("Harf").menu(menu(l, enabled));
+        let spec = TraySpec::new(crate::APP_ID, "Harf", icon(if enabled { Doing::Idle } else { Doing::Off }, light))
+            .tooltip("Harf")
+            .menu(menu(l, enabled));
         let tray = Tray::new(spec, move |e| match e {
             TrayEvent::Activate { .. } => on(Pick::Panel),
             TrayEvent::Menu(id) => match id.as_str() {

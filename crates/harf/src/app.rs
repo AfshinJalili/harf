@@ -23,7 +23,14 @@ use crate::ui::{self, Lang, panel, pill};
 
 /// The window, for pictures too.
 pub fn spec(init: fn() -> Ui) -> AppSpec<Ui> {
-    AppSpec { min_size: Some((780.0, 560.0)), fonts: ui::FONTS, families: ui::FAMILIES, on_key: Some(window::on_key), scenes: crate::scenes::ALL, ..AppSpec::new("Harf", window::SIZE, init, window::view) }
+    AppSpec {
+        min_size: Some((780.0, 560.0)),
+        fonts: ui::FONTS,
+        families: ui::FAMILIES,
+        on_key: Some(window::on_key),
+        scenes: crate::scenes::ALL,
+        ..AppSpec::new("Harf", window::SIZE, init, window::view)
+    }
 }
 
 /// What the parts of the app need of each other.
@@ -100,7 +107,13 @@ pub fn run(background: bool, page: Option<String>) {
     }
     rune::set_app_id(crate::APP_ID);
 
-    let mut app = rune::App::new(spec(Ui::load)).keep_running().float_on_open().args(Vec::new()).modifier_keys().on_key_capture(window::on_capture).on_close(|s: &mut Ui, _: &mut Tx| s.closed());
+    let mut app = rune::App::new(spec(Ui::load))
+        .keep_running()
+        .float_on_open()
+        .args(Vec::new())
+        .modifier_keys()
+        .on_key_capture(window::on_capture)
+        .on_close(|s: &mut Ui, _: &mut Tx| s.closed());
     // The first run needs the window even if the desktop started Harf.
     if background && settings.set_up {
         app = app.windowless();
@@ -121,7 +134,11 @@ pub fn run(background: bool, page: Option<String>) {
         let (window, status) = (window.clone(), status.clone());
         let on = Arc::new(move |e| {
             use crate::platform::shortcuts::Event;
-            let _ = tx.send(match e { Event::Dictate(i) => Msg::Key(i), Event::Cancel => Msg::Cancel, Event::PasteLast => Msg::PasteLast });
+            let _ = tx.send(match e {
+                Event::Dictate(i) => Msg::Key(i),
+                Event::Cancel => Msg::Cancel,
+                Event::PasteLast => Msg::PasteLast,
+            });
         });
         let told = Arc::new(move |s: Status| {
             if let Some(c) = &s.conflict {
@@ -138,7 +155,8 @@ pub fn run(background: bool, page: Option<String>) {
     let hub: Arc<Mutex<Option<Arc<Hub>>>> = Arc::default();
     let portal = Portal { window: window.clone(), status, tx: early.clone(), bound: Mutex::default() };
     let news = {
-        let (pill, window, panel, icon, shortcuts, hub) = (pill, window.clone(), panel.clone(), icon.clone(), shortcuts.clone(), hub.clone());
+        let (pill, window, panel, icon, shortcuts, hub) =
+            (pill, window.clone(), panel.clone(), icon.clone(), shortcuts.clone(), hub.clone());
         let last = Mutex::new((Doing::Idle, Lang::En, None::<Arc<Settings>>));
         Arc::new(move |n: News| match n {
             News::Level(v) => {
@@ -236,10 +254,26 @@ pub fn run(background: bool, page: Option<String>) {
 
     let escape = shortcuts.clone();
     let models = local::Cache::default();
-    let ctl = Controller::launch(Parts { hands: Arc::new(Real), news, sounds: Player::new(), models, escape: Box::new(move |on| escape.escape(on)), tells_holds: desktop::desktop() == desktop::Desktop::Hyprland }, settings.clone());
+    let ctl = Controller::launch(
+        Parts {
+            hands: Arc::new(Real),
+            news,
+            sounds: Player::new(),
+            models,
+            escape: Box::new(move |on| escape.escape(on)),
+            tells_holds: desktop::desktop() == desktop::Desktop::Hyprland,
+        },
+        settings.clone(),
+    );
     {
         let ctl = ctl.clone();
-        std::thread::spawn(move || while let Ok(m) = waiting.recv() { if ctl.send(m).is_err() { return } });
+        std::thread::spawn(move || {
+            while let Ok(m) = waiting.recv() {
+                if ctl.send(m).is_err() {
+                    return;
+                }
+            }
+        });
     }
     let shared = Arc::new(Hub { ctl: ctl.clone(), window: window.clone(), panel: panel.clone(), panel_open: panel_open.clone() });
     *hub.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(shared.clone());
@@ -336,6 +370,11 @@ impl Portal {
             }
         };
         add(&w.dictate, "dictate", l.t("Dictate", "دیکته"), |i| Some(Msg::Key(i)));
-        add(&w.paste_last, "paste-last", l.t("Paste the last dictation again", "چسباندن دوباره‌ی آخرین دیکته"), |i| (i == Input::Down).then_some(Msg::PasteLast));
+        add(
+            &w.paste_last,
+            "paste-last",
+            l.t("Paste the last dictation again", "چسباندن دوباره‌ی آخرین دیکته"),
+            |i| (i == Input::Down).then_some(Msg::PasteLast),
+        );
     }
 }

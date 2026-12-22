@@ -191,9 +191,16 @@ fn word_list(args: &[String]) -> i32 {
         Some("add") => {
             let (written, heard) = rest.split_once(" = ").unwrap_or((&rest, ""));
             let heard = heard.split([',', '،']).map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
-            words::add(&Word { written: written.trim().into(), heard }).map_err(|e| match e.as_str() { "empty" => "which word?".into(), "long" => "that's too long for a word".into(), "symbol" => "a word can't start with # or contain \" = \"".into(), _ => e })
+            words::add(&Word { written: written.trim().into(), heard }).map_err(|e| match e.as_str() {
+                "empty" => "which word?".into(),
+                "long" => "that's too long for a word".into(),
+                "symbol" => "a word can't start with # or contain \" = \"".into(),
+                _ => e,
+            })
         }
-        Some("remove") => words::remove(&rest).map_err(|e| e.to_string()).and_then(|there| if there { Ok(()) } else { Err(format!("{rest:?} isn't in the list")) }),
+        Some("remove") => words::remove(&rest)
+            .map_err(|e| e.to_string())
+            .and_then(|there| if there { Ok(()) } else { Err(format!("{rest:?} isn't in the list")) }),
         Some(_) => Err("usage: harf words [add <word> [= heard as] | remove <word>]".into()),
     };
     match done {
@@ -224,11 +231,17 @@ fn set(args: &[String]) -> i32 {
         [name, value @ ..] => {
             let value = value.join(" ");
             // `harf settings languages fa,en` reads better than JSON.
-            let value = if name == "languages" && !value.starts_with('[') { serde_json::json!(value.split([',', ' ']).filter(|l| !l.is_empty()).collect::<Vec<_>>()).to_string() } else { value };
+            let value = if name == "languages" && !value.starts_with('[') {
+                serde_json::json!(value.split([',', ' ']).filter(|l| !l.is_empty()).collect::<Vec<_>>()).to_string()
+            } else {
+                value
+            };
             if name == "shortcut" || name == "paste_last_shortcut" && !value.is_empty() {
                 match value.parse::<crate::platform::shortcuts::Shortcut>() {
                     Err(crate::platform::shortcuts::Bad::Bare) => return fail("add Ctrl, Alt or Super: that key is for typing"),
-                    Err(crate::platform::shortcuts::Bad::Unknown) => return fail(format!("{value} isn't a key. Examples: Right Ctrl, F9, Super+D")),
+                    Err(crate::platform::shortcuts::Bad::Unknown) => {
+                        return fail(format!("{value} isn't a key. Examples: Right Ctrl, F9, Super+D"));
+                    }
                     Ok(_) => {}
                 }
             }
@@ -253,7 +266,12 @@ fn model_list(args: &[String]) -> i32 {
         "" => {
             let needed: Vec<&str> = models::needed(&s.languages).iter().map(|m| m.id).collect();
             for m in models::ALL.iter().chain([&models::VAD, &models::LID]) {
-                let state = match (models::installed(&dir, m), needed.contains(&m.id)) { (true, true) => "here", (true, false) => "here, not needed", (false, true) => "missing", _ => "" };
+                let state = match (models::installed(&dir, m), needed.contains(&m.id)) {
+                    (true, true) => "here",
+                    (true, false) => "here, not needed",
+                    (false, true) => "missing",
+                    _ => "",
+                };
                 let names: Vec<&str> = m.langs.iter().map(|l| lang::english(l)).collect();
                 println!("{:<20} {:>3} MB  {:<18} {}", m.id, m.size / 1_000_000, state, names.join(", "));
             }
@@ -356,7 +374,10 @@ fn transcribe(args: &[String]) -> i32 {
         Ok(h) => {
             let text = tidy::tidy(&h.text, &job.settings, &job.words, h.cleaned);
             if has("--json") {
-                println!("{}", serde_json::json!({ "text": text, "language": h.lang, "model": h.model, "seconds": pcm.len() as f64 / 16_000.0, "took_ms": t.elapsed().as_millis() as u64 }));
+                println!(
+                    "{}",
+                    serde_json::json!({ "text": text, "language": h.lang, "model": h.model, "seconds": pcm.len() as f64 / 16_000.0, "took_ms": t.elapsed().as_millis() as u64 })
+                );
             } else {
                 println!("{text}");
             }

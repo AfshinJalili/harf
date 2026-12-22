@@ -237,9 +237,7 @@ impl<'a> BpeEncoder<'a> {
             .iter()
             .copied()
             .filter(|&id| {
-                id != 0
-                    && id != crate::text::EOU_TOKEN
-                    && pieces.get(id as usize).is_some_and(|p| !p.is_empty() && !p.starts_with('<'))
+                id != 0 && id != crate::text::EOU_TOKEN && pieces.get(id as usize).is_some_and(|p| !p.is_empty() && !p.starts_with('<'))
             })
             .collect();
         allowed.sort_unstable();
@@ -366,18 +364,12 @@ pub fn extract_phrases(pieces: &[String], allowed_ids: &[u32], sources: &[(&str,
             // Core BPE-fertility filter:
             // Single-token words are common words the model already knows -> reject them
             // (except CamelCase / acronym brand names explicitly in the chat title).
-            let keep = if n_pieces <= 1 {
-                is_title && (is_camel || is_acronym) && char_len >= 3
-            } else {
-                n_pieces <= 8
-            };
+            let keep = if n_pieces <= 1 { is_title && (is_camel || is_acronym) && char_len >= 3 } else { n_pieces <= 8 };
 
             if keep {
-                let avg_rank = lower_ids.iter().map(|&id| id as f32).sum::<f32>()
-                    / (n_pieces as f32 * bpe.vocab_size as f32);
-                let ortho = (if is_camel { 1.5 } else { 0.0 })
-                    + (if is_mid_cap { 1.0 } else { 0.0 })
-                    + (if is_acronym { 1.2 } else { 0.0 });
+                let avg_rank = lower_ids.iter().map(|&id| id as f32).sum::<f32>() / (n_pieces as f32 * bpe.vocab_size as f32);
+                let ortho =
+                    (if is_camel { 1.5 } else { 0.0 }) + (if is_mid_cap { 1.0 } else { 0.0 }) + (if is_acronym { 1.2 } else { 0.0 });
                 let score = src_weight * (n_pieces as f32 + avg_rank + ortho);
                 add_cand(lower.clone(), String::from(cleaned), score);
             }
@@ -522,22 +514,17 @@ mod tests {
 
     #[test]
     fn bpe_filter_drops_common_single_piece_words() {
-        let pieces: Vec<String> = vec![
-            "<blk>", "▁the", "▁channel", "▁official", "▁hello", "▁video",
-            "▁t", "iny", "as", "r", "▁z", "ap", "<eou>", "form", "er",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let pieces: Vec<String> =
+            vec!["<blk>", "▁the", "▁channel", "▁official", "▁hello", "▁video", "▁t", "iny", "as", "r", "▁z", "ap", "<eou>", "form", "er"]
+                .into_iter()
+                .map(String::from)
+                .collect();
         let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
 
         let extracted = extract_phrases(
             &pieces,
             &allowed,
-            &[
-                ("TinyASR", 2.0),
-                ("hello the official channel video about Zapformer https://t.me/test добрый", 1.0),
-            ],
+            &[("TinyASR", 2.0), ("hello the official channel video about Zapformer https://t.me/test добрый", 1.0)],
             10,
         );
         assert!(extracted.iter().any(|w| w.eq_ignore_ascii_case("TinyASR")), "got {extracted:?}");
@@ -549,10 +536,7 @@ mod tests {
 
     #[test]
     fn context_never_panics_on_arbitrary_utf8_and_edge_cases() {
-        let pieces: Vec<String> = vec!["<blk>", "▁a", "b", "▁д", "о", "б", "р", "ы", "й"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+        let pieces: Vec<String> = vec!["<blk>", "▁a", "b", "▁д", "о", "б", "р", "ы", "й"].into_iter().map(String::from).collect();
         let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
         let nasty = [
             "",
@@ -584,12 +568,7 @@ mod tests {
     fn dp_bpe_finds_minimum_piece_segmentation() {
         // Greedy longest-match on "Aviasales" would pick "▁Avia" + "s" + "a" + "l" + "e" + "s" (6 pieces),
         // or "▁Avias" + "a" + "l" + "e" + "s" (5 pieces), whereas DP finds "▁Avia" + "sales" (2 pieces)!
-        let pieces: Vec<String> = vec![
-            "<blk>", "▁Avias", "▁Avia", "sales", "a", "l", "e", "s",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let pieces: Vec<String> = vec!["<blk>", "▁Avias", "▁Avia", "sales", "a", "l", "e", "s"].into_iter().map(String::from).collect();
         let allowed: Vec<u32> = (1..pieces.len() as u32).collect();
         let bpe = BpeEncoder::new(&pieces, &allowed);
         assert_eq!(bpe.encode_word("Aviasales"), Some(vec![2, 3]));

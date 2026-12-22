@@ -10,6 +10,10 @@ rust-version = "1.99"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/AfshinJalili/harf"
 
+[workspace.lints.clippy]
+type_complexity = "allow"
+too_many_arguments = "allow"
+
 [workspace.dependencies]
 harf-core = { path = "crates/harf-core" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f", default-features = false }

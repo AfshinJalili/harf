@@ -75,14 +75,14 @@ pub struct Session<'m> {
     last_shown: String,
     finished: bool,
     ev: Vec<Event>,
-    unfinished: bool, // in a pause the end-of-turn head says the speaker goes on after
-    skip_stream: bool, // second-pass only (enabled dynamically when falling behind)
-    stream_secs: f64,  // cumulative wall time spent in stream.accept()
-    stream_aud: i64,   // cumulative samples passed to stream.accept()
-    open_ends: Vec<(f64, String)>, // sentence ends the last re-decode wrote (end s, word)
-    prev_ends: Vec<(f64, String)>, // and the one before it
-    last_frozen: Vec<(f64, String)>, // last few frozen words (end s, norm) to dedup late stream tail after freeze
-    committed: Vec<Vec<Word>>, // kept only when tinypar is set, to format with full context at finish()
+    unfinished: bool,                                      // in a pause the end-of-turn head says the speaker goes on after
+    skip_stream: bool,                                     // second-pass only (enabled dynamically when falling behind)
+    stream_secs: f64,                                      // cumulative wall time spent in stream.accept()
+    stream_aud: i64,                                       // cumulative samples passed to stream.accept()
+    open_ends: Vec<(f64, String)>,                         // sentence ends the last re-decode wrote (end s, word)
+    prev_ends: Vec<(f64, String)>,                         // and the one before it
+    last_frozen: Vec<(f64, String)>,                       // last few frozen words (end s, norm) to dedup late stream tail after freeze
+    committed: Vec<Vec<Word>>,                             // kept only when tinypar is set, to format with full context at finish()
     ctx_graphs: Vec<Option<crate::context::ContextGraph>>, // per-language context biasing graphs for full-context re-decodes
 }
 
@@ -147,9 +147,8 @@ impl<'m> Session<'m> {
             return;
         }
         let n = self.m.asr.langs.len();
-        self.ctx_graphs = (0..n)
-            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None })
-            .collect();
+        self.ctx_graphs =
+            (0..n).map(|l| if self.langs.contains(&l) { self.m.asr.build_context(l, sources, score) } else { None }).collect();
     }
 
     /// Bias full-context re-decodes toward explicit hotword phrases. Pass empty `phrases` to clear.
@@ -159,9 +158,8 @@ impl<'m> Session<'m> {
             return;
         }
         let n = self.m.asr.langs.len();
-        self.ctx_graphs = (0..n)
-            .map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None })
-            .collect();
+        self.ctx_graphs =
+            (0..n).map(|l| if self.langs.contains(&l) { self.m.asr.build_context_phrases(l, phrases, score) } else { None }).collect();
     }
 
     /// The current language's code (after `finish`: the one the session ended with).
@@ -219,7 +217,8 @@ impl<'m> Session<'m> {
         self.display();
         if let Some(ref para) = self.m.para {
             let pieces = core::mem::take(&mut self.committed);
-            let total_chars: usize = pieces.iter().map(|ws| crate::tinypar::ParaState::split_texts(ws).iter().map(|s| s.chars().count()).sum::<usize>()).sum();
+            let total_chars: usize =
+                pieces.iter().map(|ws| crate::tinypar::ParaState::split_texts(ws).iter().map(|s| s.chars().count()).sum::<usize>()).sum();
             if pieces.len() >= 2 && total_chars >= crate::tinypar::MIN_PARA_CHARS {
                 let formatted = para.format_all(pieces, self.m.code(self.lang));
                 self.ev.push(Event::Replace(formatted));
@@ -246,7 +245,10 @@ impl<'m> Session<'m> {
         let mut ws: Vec<W> = ws.iter().zip(texts).map(|(w, text)| W { w: text, ..w.clone() }).collect();
         ws = units(ws, self.m.asr.langs[self.lang].units);
         let sp = spans(&ws, from, |f| usize::try_from(f - f0).ok().and_then(|i| self.vf.get(i).copied()));
-        ws.into_iter().zip(sp).map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join }).collect()
+        ws.into_iter()
+            .zip(sp)
+            .map(|(w, (start, end))| Word { text: show_quotes(w.w, &self.m.asr.langs[self.lang]), start, end, join: w.join })
+            .collect()
     }
 
     fn stream_words(&self) -> Vec<W> {
@@ -350,7 +352,9 @@ impl<'m> Session<'m> {
         // a pause the end-of-turn head says the speaker goes on after: "..." on the last word shown (no mark or a
         // plain full stop) until speech comes back; shown only, never committed
         let lang = &self.m.asr.langs[self.lang];
-        if let Some(w) = if tail.is_empty() { open.last_mut() } else { tail.last_mut() }.filter(|w| self.unfinished && open_end(&w.text, lang)) {
+        if let Some(w) =
+            if tail.is_empty() { open.last_mut() } else { tail.last_mut() }.filter(|w| self.unfinished && open_end(&w.text, lang))
+        {
             w.text = close(&w.text, false, lang);
         }
         let mut key = String::new();
@@ -403,7 +407,13 @@ impl<'m> Session<'m> {
                 self.stoks.clear();
             }
         }
-        let mult = if self.skip_stream { 1.5 } else if self.opt.low_cpu { 3.0 } else { 2.0 };
+        let mult = if self.skip_stream {
+            1.5
+        } else if self.opt.low_cpu {
+            3.0
+        } else {
+            2.0
+        };
         self.gap = mult * secs * SR as f64;
         // output frames are 40 ms = one input frame: back to the original timeline
         let tk: Vec<Token> = tk.iter().map(|t| Token { frame: map[(t.frame as usize).min(map.len() - 1)] as u32, ..*t }).collect();
@@ -620,10 +630,7 @@ impl<'m> Session<'m> {
         }
         // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
         let refresh = if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
-        if self.full_dirty
-            && (self.pos - self.full_at) as f64 >= self.gap
-            && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh)
-        {
+        if self.full_dirty && (self.pos - self.full_at) as f64 >= self.gap && (self.quiet >= PAUSE || self.pos - self.full_at >= refresh) {
             self.redecode(false);
         }
         self.display();
@@ -691,7 +698,6 @@ pub(crate) fn close(w: &str, finished: bool, lang: &crate::model::LangInfo) -> S
     let base = trim_trail(w.trim_end_matches(end_mark(lang)), lang);
     if finished { crate::compat::cat_char(base, end_mark(lang)) } else { crate::compat::cat2(base, "...") }
 }
-
 
 #[cfg(test)]
 mod tests {

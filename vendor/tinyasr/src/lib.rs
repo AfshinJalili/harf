@@ -39,12 +39,12 @@ extern crate alloc;
 mod compat;
 mod context;
 mod fbank;
-mod kernels;
-pub mod lid;
-mod model;
 #[cfg(feature = "c-api")]
 mod ffi;
 mod file;
+mod kernels;
+pub mod lid;
+mod model;
 // a static library without std carries its allocator (the host's malloc) and panic handler
 #[cfg(all(not(feature = "std"), not(target_arch = "wasm32"), not(test)))]
 mod no_std_runtime;
@@ -149,12 +149,7 @@ impl Models {
     #[cfg(feature = "std")]
     pub fn load_file(asr: impl AsRef<std::path::Path>, vad: impl AsRef<std::path::Path>) -> Result<Models, &'static str> {
         let vad_bytes = std::fs::read(vad).map_err(|_| "vad file: cannot read")?;
-        Ok(Models {
-            asr: crate::model::Model::from_file(asr.as_ref())?,
-            vad: Vad::from_onnx(&vad_bytes)?,
-            para: None,
-            exec: None,
-        })
+        Ok(Models { asr: crate::model::Model::from_file(asr.as_ref())?, vad: Vad::from_onnx(&vad_bytes)?, para: None, exec: None })
     }
 
     /// Bind an optional `tinypar` paragraph / line-break model (`.tpar`, uncompressed). `None` disables paragraphing.
@@ -222,7 +217,14 @@ impl Models {
 
     /// The full-context pass in the one of `langs` the model is most sure of (mean token log-probability): (tokens,
     /// that language; None if it wrote nothing). `serial_dec`: as `model::Model::full`.
-    fn full(&self, x: &[f32], langs: &[usize], beam: usize, serial_dec: bool, ctx: &[Option<context::ContextGraph>]) -> (Vec<crate::model::Token>, Option<usize>) {
+    fn full(
+        &self,
+        x: &[f32],
+        langs: &[usize],
+        beam: usize,
+        serial_dec: bool,
+        ctx: &[Option<context::ContextGraph>],
+    ) -> (Vec<crate::model::Token>, Option<usize>) {
         if let [l] = langs {
             let cg = ctx.get(*l).and_then(|c| c.as_ref());
             return (self.asr.full(x, *l, beam, serial_dec, cg), Some(*l));

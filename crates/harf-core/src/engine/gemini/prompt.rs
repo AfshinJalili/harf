@@ -71,14 +71,28 @@ pub fn cleanup(job: &Job) -> String {
     let mut out = own.map_or_else(|| default(languages), |p| p.trim().to_owned());
     if !job.words.is_empty() {
         let script = if persian(languages) { "Persian" } else { "another" };
-        out += &format!("\n\nThe speaker uses these names and terms; spell them exactly like this when they appear (also when they were transcribed in {script} script): ");
-        let words: Vec<String> = job.words.iter().map(|w| if w.heard.is_empty() { w.written.clone() } else { format!("{} (may be transcribed as {})", w.written, w.heard.join(" / ")) }).collect();
+        out += &format!(
+            "\n\nThe speaker uses these names and terms; spell them exactly like this when they appear (also when they were transcribed in {script} script): "
+        );
+        let words: Vec<String> = job
+            .words
+            .iter()
+            .map(|w| {
+                if w.heard.is_empty() {
+                    w.written.clone()
+                } else {
+                    format!("{} (may be transcribed as {})", w.written, w.heard.join(" / "))
+                }
+            })
+            .collect();
         out += &words.join(", ");
     }
     let (class, title) = &job.window;
     if job.settings.window_context && !class.is_empty() {
         let title: String = title.chars().take(150).collect();
-        out += &format!("\n\nThe text will be inserted into this window: app \"{class}\", title \"{title}\". Use it only to decide whether a word is a file name, command or technical term and to spell names that appear in it. Never add anything from it to the output.");
+        out += &format!(
+            "\n\nThe text will be inserted into this window: app \"{class}\", title \"{title}\". Use it only to decide whether a word is a file name, command or technical term and to spell names that appear in it. Never add anything from it to the output."
+        );
     }
     out
 }
@@ -89,7 +103,11 @@ pub fn transcribe(languages: &[String], clean: bool) -> String {
     let what = match names.as_slice() {
         [] => String::new(),
         [one] => format!(" It is {one}."),
-        many => format!(" It is {}, or a mix of them; write each word in the language it was spoken in{}.", many.join(", "), if persian(languages) { " (Persian in Persian script)" } else { "" }),
+        many => format!(
+            " It is {}, or a mix of them; write each word in the language it was spoken in{}.",
+            many.join(", "),
+            if persian(languages) { " (Persian in Persian script)" } else { "" }
+        ),
     };
     let clean = if clean { " Then clean the transcript following your instructions." } else { "" };
     format!("Transcribe this recording exactly as spoken.{what}{clean} Output only the text, or nothing if there is no speech.")

@@ -7,7 +7,10 @@ use super::*;
 
 fn open(scene: &str) -> Runtime<Ui> {
     let scene = crate::scenes::ALL.iter().find(|(n, _)| *n == scene).unwrap_or_else(|| panic!("no scene {scene}")).1;
-    let mut rt = rune::App::new(crate::app::spec(blank)).modifier_keys().on_key_capture(on_capture).headless_runtime((980.0, 1600.0), Env::new(true, 1.0));
+    let mut rt = rune::App::new(crate::app::spec(blank))
+        .modifier_keys()
+        .on_key_capture(on_capture)
+        .headless_runtime((980.0, 1600.0), Env::new(true, 1.0));
     rt.update(move |s, _| scene(s));
     rt.frame(0.0);
     rt
@@ -38,11 +41,13 @@ fn every_scene_draws_in_both_languages() {
 #[test]
 fn every_control_has_a_name() {
     for (name, _) in crate::scenes::ALL {
-        let mut rt = open(name);
+        let rt = open(name);
         let tree = rt.accessibility_json().to_string();
         let tree: serde_json::Value = serde_json::from_str(&tree).expect("JSON");
         fn walk(v: &serde_json::Value, scene: &str) {
-            if let Some(role) = v["role"].as_str() && matches!(role, "button" | "switch" | "textbox" | "combobox" | "slider" | "radio" | "link") {
+            if let Some(role) = v["role"].as_str()
+                && matches!(role, "button" | "switch" | "textbox" | "combobox" | "slider" | "radio" | "link")
+            {
                 let named = v["label"].as_str().or_else(|| v["name"].as_str()).is_some_and(|l| !l.trim().is_empty());
                 assert!(named, "{scene}: a {role} without a name: {v}");
             }
@@ -118,7 +123,11 @@ fn a_shortcut_is_what_was_pressed() {
     let sup = Mods { logo: true, ..Default::default() };
     press(&mut rt, "change");
     key(&mut rt, Key::Text("d".into()), Mods::default());
-    assert_eq!((rt.state.settings.shortcut.as_str(), rt.state.recorder_error), ("Right Ctrl", Some(shortcuts::Bad::Bare)), "a plain letter is for typing");
+    assert_eq!(
+        (rt.state.settings.shortcut.as_str(), rt.state.recorder_error),
+        ("Right Ctrl", Some(shortcuts::Bad::Bare)),
+        "a plain letter is for typing"
+    );
     key(&mut rt, Key::Text("d".into()), sup);
     assert_eq!((rt.state.settings.shortcut.as_str(), rt.state.recorder), ("Super+D", None));
     press(&mut rt, "change");

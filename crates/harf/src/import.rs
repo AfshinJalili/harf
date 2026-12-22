@@ -7,7 +7,8 @@ use harf_core::settings::{self, Mode, Settings};
 use harf_core::{lang, log, models, words};
 
 fn old(name: &str) -> Option<String> {
-    let dir = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| harf_core::paths::home().join(".config"), PathBuf::from).join("gemini-dictate");
+    let dir =
+        std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| harf_core::paths::home().join(".config"), PathBuf::from).join("gemini-dictate");
     std::fs::read_to_string(dir.join(name)).ok()
 }
 fn switch(name: &str) -> Option<bool> {
@@ -46,7 +47,9 @@ pub fn first_run(s: &mut Settings) {
         if settings::api_key().is_none() {
             let _ = settings::set_api_key(&key);
         }
-        if !words::path().exists() && let Some(w) = old("words.txt") {
+        if !words::path().exists()
+            && let Some(w) = old("words.txt")
+        {
             let _ = harf_core::paths::write_atomic(&words::path(), w.as_bytes());
         }
         log!("took over the settings of gemini-dictate");

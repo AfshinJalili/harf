@@ -13,20 +13,29 @@ use serde_json::Value;
 #[serde(tag = "do", rename_all = "kebab-case")]
 pub enum Request {
     /// The dictation key went down or up, on desktops that run a command for it.
-    Key { up: bool },
+    Key {
+        up: bool,
+    },
     Start,
     Stop,
     Toggle,
     Cancel,
     PasteLast,
     /// Open the window, on a page if one is named. `token` lets it take the focus.
-    Show { page: Option<String>, token: Option<String> },
+    Show {
+        page: Option<String>,
+        token: Option<String>,
+    },
     /// Open or close the tray panel.
     Panel,
     /// Transcribe a saved recording again.
-    Retry { id: String },
+    Retry {
+        id: String,
+    },
     /// Paste an entry of the history.
-    Paste { id: String },
+    Paste {
+        id: String,
+    },
     /// Settings, words or history changed on disk.
     Reload,
     Status,

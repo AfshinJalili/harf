@@ -76,7 +76,9 @@ pub fn view(s: &Ui, k: &Kit) -> El {
             .center_y()
             .child(caps(k, &s.settings.paste_last_shortcut))
             .child(button(k, "set-paste", l.t("Change", "تغییر"), ButtonVariant::Ghost, |s, _| s.record(Recorder::PasteLast)))
-            .child(button(k, "no-paste", l.t("Remove", "حذف"), ButtonVariant::GhostMuted, |s, _| s.change(|x| x.paste_last_shortcut.clear())))
+            .child(button(k, "no-paste", l.t("Remove", "حذف"), ButtonVariant::GhostMuted, |s, _| {
+                s.change(|x| x.paste_last_shortcut.clear())
+            }))
     };
     parts.push(group(
         k,
@@ -84,11 +86,25 @@ pub fn view(s: &Ui, k: &Kit) -> El {
         None,
         vec![
             setting(k, "paste-last", l.t("Paste the last dictation again", "چسباندن دوباره‌ی آخرین دیکته"), "", again),
-            setting(k, "cancel", l.t("Cancel", "لغو"), l.t("While recording, throws the dictation away.", "هنگام ضبط، دیکته را دور می‌اندازد."), caps(k, "Esc")),
+            setting(
+                k,
+                "cancel",
+                l.t("Cancel", "لغو"),
+                l.t("While recording, throws the dictation away.", "هنگام ضبط، دیکته را دور می‌اندازد."),
+                caps(k, "Esc"),
+            ),
         ],
     ));
     let command = |c: &'static str, what: &'static str| {
-        row().key(c).w_full().px(16.0).h(42.0).gap(16.0).center_y().child(text(c).font(k.ty.mono).color(k.c.text_base).selectable(true).w(190.0)).child(text(what).font(k.ty.ui).color(k.c.text_muted).grow(1.0).truncate())
+        row()
+            .key(c)
+            .w_full()
+            .px(16.0)
+            .h(42.0)
+            .gap(16.0)
+            .center_y()
+            .child(text(c).font(k.ty.mono).color(k.c.text_base).selectable(true).w(190.0))
+            .child(text(what).font(k.ty.ui).color(k.c.text_muted).grow(1.0).truncate())
     };
     parts.push(group(
         k,
@@ -108,10 +124,16 @@ pub fn view(s: &Ui, k: &Kit) -> El {
 fn recording(s: &Ui, k: &Kit) -> El {
     let l = s.l;
     let mut c = col().key("recording").gap(4.0).items_end().child(
-        row().key("wait").h(34.0).px(14.0).radius(9.0).gap(8.0).center().border(1.5, k.c.bg_accent).fill(k.c.bg_accent.alpha(0.1)).child(text(s.recorder_alone.map_or_else(|| l.t("Press the keys…", "کلیدها را بزن…").to_owned(), |a| format!("{a}…"))).font(k.ty.ui_medium).color(k.c.text_accent)),
+        row().key("wait").h(34.0).px(14.0).radius(9.0).gap(8.0).center().border(1.5, k.c.bg_accent).fill(k.c.bg_accent.alpha(0.1)).child(
+            text(s.recorder_alone.map_or_else(|| l.t("Press the keys…", "کلیدها را بزن…").to_owned(), |a| format!("{a}…")))
+                .font(k.ty.ui_medium)
+                .color(k.c.text_accent),
+        ),
     );
     let note = match s.recorder_error {
-        Some(Bad::Bare) => Some(l.t("Add Ctrl, Alt or Super: this key is for typing.", "کلید Ctrl یا Alt یا Super را هم بزن؛ این کلید برای تایپ است.")),
+        Some(Bad::Bare) => {
+            Some(l.t("Add Ctrl, Alt or Super: this key is for typing.", "کلید Ctrl یا Alt یا Super را هم بزن؛ این کلید برای تایپ است."))
+        }
         Some(Bad::Unknown) => Some(l.t("That key can't be used.", "این کلید قابل استفاده نیست.")),
         None => None,
     };
@@ -127,21 +149,56 @@ pub fn dictate(s: &Ui, k: &Kit) -> El {
     let control = if s.recorder == Some(Recorder::Dictate) {
         recording(s, k)
     } else {
-        row().key("dictate-keys").gap(12.0).center_y().child(caps(k, &s.settings.shortcut)).child(button(k, "change", l.t("Change", "تغییر"), ButtonVariant::Ghost, |s, _| s.record(Recorder::Dictate)))
+        row().key("dictate-keys").gap(12.0).center_y().child(caps(k, &s.settings.shortcut)).child(button(
+            k,
+            "change",
+            l.t("Change", "تغییر"),
+            ButtonVariant::Ghost,
+            |s, _| s.record(Recorder::Dictate),
+        ))
     };
     let alone = s.settings.shortcut.parse::<Shortcut>().is_ok_and(|x| x.alone());
     let mut rows = vec![setting(k, "dictate", l.t("Dictate", "دیکته"), "", control)];
     let how = l.t("How it works", "روش کار");
     if alone {
-        rows.push(setting(k, "how", how, l.t("Hold it and talk. It still works in other shortcuts, like Ctrl+C.", "نگهش دار و حرف بزن. در میان‌برهای دیگر مثل Ctrl+C هم مثل قبل کار می‌کند."), el()));
+        rows.push(setting(
+            k,
+            "how",
+            how,
+            l.t(
+                "Hold it and talk. It still works in other shortcuts, like Ctrl+C.",
+                "نگهش دار و حرف بزن. در میان‌برهای دیگر مثل Ctrl+C هم مثل قبل کار می‌کند.",
+            ),
+            el(),
+        ));
     } else {
-        let now = match s.settings.trigger { Trigger::Smart => 0, Trigger::Hold => 1, Trigger::Tap => 2 };
+        let now = match s.settings.trigger {
+            Trigger::Smart => 0,
+            Trigger::Hold => 1,
+            Trigger::Tap => 2,
+        };
         let about = [
-            l.t("Hold to talk, or tap to start and tap again to finish.", "نگه دار و حرف بزن، یا یک بار بزن تا شروع شود و دوباره بزن تا تمام شود."),
+            l.t(
+                "Hold to talk, or tap to start and tap again to finish.",
+                "نگه دار و حرف بزن، یا یک بار بزن تا شروع شود و دوباره بزن تا تمام شود.",
+            ),
             l.t("Records while you hold it.", "تا وقتی نگهش داشته‌ای ضبط می‌کند."),
             l.t("Press to start, press again to finish.", "یک بار بزن تا شروع شود، دوباره بزن تا تمام شود."),
         ][now];
-        rows.push(setting(k, "how", how, about, segments(k, "trigger", how, &[l.t("Both", "هر دو"), l.t("Hold", "نگه داشتن"), l.t("Tap", "زدن")], now, |s, i| s.change(|x| x.trigger = [Trigger::Smart, Trigger::Hold, Trigger::Tap][i]))));
+        rows.push(setting(
+            k,
+            "how",
+            how,
+            about,
+            segments(
+                k,
+                "trigger",
+                how,
+                &[l.t("Both", "هر دو"), l.t("Hold", "نگه داشتن"), l.t("Tap", "زدن")],
+                now,
+                |s, i| s.change(|x| x.trigger = [Trigger::Smart, Trigger::Hold, Trigger::Tap][i]),
+            ),
+        ));
     }
     group(k, "dictation", None, rows)
 }
@@ -150,10 +207,29 @@ pub fn dictate(s: &Ui, k: &Kit) -> El {
 pub fn warning(s: &Ui, k: &Kit) -> Option<El> {
     let l = s.l;
     let words = match (&s.shortcuts.how, &s.shortcuts.conflict, &s.shortcuts.error) {
-        (_, _, Some(_)) => l.t("Your desktop refused this shortcut. Choose another one.", "میزکارت این کلید را نپذیرفت. یکی دیگر انتخاب کن.").to_owned(),
-        (_, Some(c), _) => l.with("This key also does something else: {}. Both will happen.", "این کلید کار دیگری هم می‌کند: {}. هر دو انجام می‌شوند.", c),
-        (How::ByHand, ..) => l.t("Harf can't set shortcuts on this desktop. Bind the commands below in its keyboard settings.", "حرف روی این میزکار نمی‌تواند میان‌بر بسازد. دستورهای پایین را در تنظیمات صفحه‌کلید آن وصل کن.").to_owned(),
+        (_, _, Some(_)) => {
+            l.t("Your desktop refused this shortcut. Choose another one.", "میزکارت این کلید را نپذیرفت. یکی دیگر انتخاب کن.").to_owned()
+        }
+        (_, Some(c), _) => {
+            l.with("This key also does something else: {}. Both will happen.", "این کلید کار دیگری هم می‌کند: {}. هر دو انجام می‌شوند.", c)
+        }
+        (How::ByHand, ..) => l
+            .t(
+                "Harf can't set shortcuts on this desktop. Bind the commands below in its keyboard settings.",
+                "حرف روی این میزکار نمی‌تواند میان‌بر بسازد. دستورهای پایین را در تنظیمات صفحه‌کلید آن وصل کن.",
+            )
+            .to_owned(),
         _ => return None,
     };
-    Some(card(k).key("warning").role("alert").child(row().w_full().padding(14.0).gap(12.0).center_y().child(icon(&icons::ALERT, 18.0).color(k.c.warning.fg)).child(text(words).font(k.ty.ui).color(k.c.text_base).wrap().grow(1.0).min_w(0.0))))
+    Some(
+        card(k).key("warning").role("alert").child(
+            row()
+                .w_full()
+                .padding(14.0)
+                .gap(12.0)
+                .center_y()
+                .child(icon(&icons::ALERT, 18.0).color(k.c.warning.fg))
+                .child(text(words).font(k.ty.ui).color(k.c.text_base).wrap().grow(1.0).min_w(0.0)),
+        ),
+    )
 }
