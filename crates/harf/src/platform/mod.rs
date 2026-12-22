@@ -8,3 +8,4 @@ pub mod media;
 pub mod mic;
 pub mod shortcuts;
 pub mod sound;
+pub mod tray;

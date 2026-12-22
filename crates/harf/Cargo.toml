@@ -11,7 +11,7 @@ repository.workspace = true
 harf-core.workspace = true
 rune = { workspace = true, features = ["keys-overlay", "tooling"] }
 rune-dbus.workspace = true
-rune-kit = { workspace = true, default-features = false }
+rune-kit = { workspace = true, default-features = false, features = ["shell-layout"] }
 serde.workspace = true
 serde_json.workspace = true
 libc = "0.2"
