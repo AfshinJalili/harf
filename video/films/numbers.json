@@ -1,29 +1,35 @@
 {
- "title": "More accurate than Whisper small. A fraction of the size.",
- "note": "draft",
- "most": 60,
+ "title": "Wrong words, in Persian speech",
+ "note": "DRAFT",
+ "most": 100,
  "rows": [
   {
-   "name": "Harf",
+   "name": "Harf with Gemini",
+   "wer": 6.3,
+   "size": "online",
+   "us": true
+  },
+  {
+   "name": "Harf, offline",
    "wer": 8.5,
    "size": "36 MB",
    "us": true
   },
   {
    "name": "Whisper large-v3-turbo",
-   "wer": 20,
+   "wer": 25.9,
    "size": "1.6 GB",
    "us": false
   },
   {
    "name": "Whisper small",
-   "wer": 40,
-   "size": "480 MB",
+   "wer": 52.3,
+   "size": "484 MB",
    "us": false
   },
   {
    "name": "Whisper tiny",
-   "wer": 58,
+   "wer": 91.4,
    "size": "75 MB",
    "us": false
   }

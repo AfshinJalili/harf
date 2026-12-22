@@ -34,7 +34,8 @@ opt-level = 3
 # built fast.
 [profile.release]
 opt-level = "s"
-lto = "fat"
+# "fat" makes it 5 MB smaller and takes 14 GB of memory; this takes 5.
+lto = "thin"
 codegen-units = 1
 strip = true
 [profile.release.package.tinyasr]

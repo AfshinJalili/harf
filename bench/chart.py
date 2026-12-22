@@ -13,7 +13,7 @@ PANELS = [("fa", "Persian"), ("fresh", "Persian and English in one recording"), 
 def score(name, engine):
     """(word error rate, median wait in ms) of an engine over a list."""
     file = os.path.join(HERE, "results", f"{name}.{engine}.jsonl")
-    if not os.path.exists(file):
+    if not os.path.exists(file) or not os.path.getsize(file):
         return None
     row = subprocess.run([BENCH, "score", os.path.join(HERE, "data", f"{name}.tsv"), file], capture_output=True, text=True, check=True).stdout.splitlines()[1]
     numbers = re.findall(r"([\d.]+)%", row)

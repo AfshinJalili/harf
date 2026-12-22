@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harf: voice dictation for Linux</title>
+<meta name="description" content="Hold a key in any app, talk, and let go. Harf writes what you said where your cursor is, in Persian, English and 71 more languages, on your own computer.">
+<meta property="og:title" content="Harf: speak, it's written.">
+<meta property="og:description" content="Voice dictation for Linux that runs on your own computer and follows you from one language to another.">
+<meta property="og:image" content="https://afshinjalili.github.io/harf/video/promo-poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<style>
+:root{--ink:#12161B;--raised:#1A2027;--line:#2A323A;--paper:#F6F3EC;--soft:#A9AFB6;--voice:#2BC8B7}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--ink);color:var(--paper);font:17px/1.6 Inter,system-ui,"Segoe UI",Vazirmatn,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--voice);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--voice);outline-offset:3px;border-radius:4px}
+.wide{max-width:1080px;margin:0 auto;padding:0 24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:26px;padding-bottom:26px}
+header img{height:34px;display:block}
+nav{display:flex;gap:22px;font-size:15px} nav a{color:var(--soft);text-decoration:none} nav a:hover{color:var(--paper)}
+h1{font-size:clamp(44px,8vw,88px);line-height:1.02;letter-spacing:-.045em;font-weight:720;margin:56px 0 22px}
+h2{font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.03em;font-weight:680;margin-bottom:14px}
+.lead{font-size:clamp(18px,2.2vw,21px);color:var(--soft);max-width:34em}
+.get{display:flex;align-items:center;gap:12px;margin:32px 0 10px;background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:12px 12px 12px 18px;max-width:max-content}
+.get code{font:15px/1.5 ui-monospace,"JetBrains Mono",monospace;overflow-x:auto;white-space:nowrap}
+.get>code{max-width:calc(100vw - 150px)}
+button{font:600 14px/1 inherit;font-family:inherit;color:var(--ink);background:var(--voice);border:0;border-radius:8px;padding:11px 15px;cursor:pointer}
+.other{font-size:15px;color:var(--soft)}
+video,.shot{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);background:#000}
+main>section{padding:84px 0 0}
+.hero video{margin-top:52px}
+.cap{font-size:14px;color:var(--soft);margin-top:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:56px;align-items:center}
+.two p{color:var(--soft)} .two p+p{margin-top:14px}
+.said{background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:30px;font-size:25px;line-height:1.6;font-weight:560;letter-spacing:-.01em}
+.said span{display:block} .said [lang=fa]{font-family:Vazirmatn,"Noto Naskh Arabic",sans-serif;direction:rtl;letter-spacing:0;color:var(--voice)}
+.scroll{overflow-x:auto;margin-top:34px} .chart{display:block;width:100%;min-width:600px;height:auto}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:34px}
+table{width:100%;border-collapse:collapse;margin-top:26px;font-size:16px}
+td{border-top:1px solid var(--line);padding:14px 0;vertical-align:top} td:first-child{font-weight:600;padding-right:28px;width:15em} td code{font:14px ui-monospace,monospace;overflow-wrap:anywhere} td+td{color:var(--soft)}
+footer{margin-top:100px;border-top:1px solid var(--line);padding:30px 0 60px;color:var(--soft);font-size:15px;display:flex;flex-wrap:wrap;gap:10px 28px}
+@media(max-width:760px){.two,.shots{grid-template-columns:1fr;gap:28px}main>section{padding-top:64px}nav a:not(:last-child){display:none}h1{margin-top:28px}td:first-child{width:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="wide">
+  <img src="images/lockup.svg" alt="Harf">
+  <nav aria-label="Site"><a href="#good">Benchmarks</a><a href="#install">Install</a><a href="https://github.com/AfshinJalili/harf/blob/main/README.fa.md" lang="fa">فارسی</a><a href="https://github.com/AfshinJalili/harf">GitHub</a></nav>
+</header>
+<main class="wide">
+  <section class="hero" style="padding-top:0">
+    <h1>Speak.<br>It's written.</h1>
+    <p class="lead">Hold a key in any app on Linux, talk, and let go. Harf writes what you said where your cursor is. It runs on your own computer.</p>
+    <div class="get"><code id="cmd">curl -fsSL https://github.com/AfshinJalili/harf/releases/latest/download/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+    <p class="other">Free and open source. Or <a href="#install">a package for your distribution</a>.</p>
+    <video src="video/demo.mp4" poster="video/demo-poster.jpg" controls muted playsinline preload="metadata" aria-label="Harf writing a mail, a chat message in two languages and a commit message"></video>
+    <p class="cap">The real app, offline and in real time. The voice is synthetic; the mail and chat are demo pages.</p>
+  </section>
+
+  <section class="two">
+    <div>
+      <h2>Change language halfway through</h2>
+      <p>If you live in two languages, you don't finish every sentence in the one you began it in. Harf hears the change and writes each part in its own script.</p>
+      <p>It knows 73 languages, about 30 to 45 MB each. Persian gets its half-spaces right.</p>
+    </div>
+    <div class="said"><span>I just sent you the slides.</span><span lang="fa">بعد از ناهار با هم مرورشون کنیم؟</span></div>
+  </section>
+
+  <section class="two">
+    <video src="video/setup.mp4" poster="video/setup-poster.jpg" controls muted playsinline preload="none" aria-label="Setting Harf up"></video>
+    <div>
+      <h2>Your voice stays yours</h2>
+      <p>No account, no telemetry. After one download it works without the internet, on the processor you already have.</p>
+      <p>Want a large model instead? Add your own Gemini key. When the network goes away, the local one takes over.</p>
+    </div>
+  </section>
+
+  <section id="good">
+    <h2>How good is it?</h2>
+    <p class="lead">Harf and Whisper heard the same recordings on the same laptop. <a href="https://github.com/AfshinJalili/harf/tree/main/bench">How it was done, and what the numbers don't say</a>.</p>
+    <div class="scroll"><img class="chart" src="images/bench-dark.svg" alt="Word error rates of Harf and Whisper in Persian, in mixed speech and in English"></div>
+  </section>
+
+  <section>
+    <h2>Everything within reach</h2>
+    <p class="lead">A searchable history, your own words, spoken punctuation, settings for each app, a panel in the tray and a command line. In English and Persian, light and dark.</p>
+    <div class="shots">
+      <img class="shot" src="images/history.png" alt="History" loading="lazy" width="1960" height="1440">
+      <img class="shot" src="images/speech.png" alt="Speech settings" loading="lazy" width="1960" height="1440">
+      <img class="shot" src="images/home-light.png" alt="Home in the light theme" loading="lazy" width="1960" height="1440">
+      <img class="shot" src="images/home-fa.png" alt="Home in Persian" loading="lazy" width="1960" height="1440">
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <table>
+      <tr><td>Any distribution</td><td>The command at the top. It goes to <code>~/.local</code>, without root.</td></tr>
+      <tr><td>Arch, Omarchy</td><td><code>yay -S harf-bin</code></td></tr>
+      <tr><td>Debian, Ubuntu, Fedora, openSUSE</td><td><a href="https://github.com/AfshinJalili/harf/releases/latest">A .deb and an .rpm</a> for each release</td></tr>
+      <tr><td>Without installing</td><td><a href="https://github.com/AfshinJalili/harf/releases/latest">The AppImage</a></td></tr>
+    </table>
+    <p class="cap">On Hyprland and Sway the text is pasted for you. On KDE Plasma and GNOME it's on the clipboard and you press Ctrl+V.</p>
+  </section>
+  <footer><span>حرف (harf) means both "speech" and "letter".</span><a href="https://github.com/AfshinJalili/harf">Source, GPL-3.0</a><a href="video/promo.mp4">The film</a></footer>
+</main>
+<script>
+document.getElementById("copy").onclick=async e=>{try{await navigator.clipboard.writeText(document.getElementById("cmd").textContent);e.target.textContent="Copied"}catch{getSelection().selectAllChildren(document.getElementById("cmd"));e.target.textContent="Press Ctrl+C"}setTimeout(()=>e.target.textContent="Copy",1800)};
+</script>
+</body></html>
