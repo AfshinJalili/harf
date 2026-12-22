@@ -451,6 +451,9 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
                 Err(_) => break,
             }
         }
+        if end {
+            session.ending();
+        }
         let mut changed = audio.len() > had && written.apply(session.push(&audio[had..]), &mut ignored);
         // Which language is it by now?
         if several && !end && audio.len() >= look_at {
@@ -474,13 +477,17 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
         }
     }
     on(Update::Step(Step::Transcribing));
-    // One more look at the whole of it. Most of the work is done already if the language was right.
-    let runs = if several { rt.runs(&audio, &mut ear) } else { None };
+    // The session's last pass, and next to it one more look at the languages of the whole. Most of the
+    // work is done already if the language was right.
+    let runs = std::thread::scope(|s| {
+        let runs = several.then(|| s.spawn(|| rt.runs(&audio, &mut ear)));
+        written.apply(session.finish(), &mut ignored);
+        runs.and_then(|r| r.join().ok().flatten())
+    });
     let (lang, model) = runs.as_ref().map_or_else(|| rt.main(&[(0..audio.len(), current.unwrap_or(0))]), |r| rt.main(r));
     let text = match runs {
         Some(runs) if runs.len() != settled.len() + 1 || !same(&settled, &runs) || runs.last().map(|r| r.1) != current => rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job),
         _ => {
-            written.apply(session.finish(), &mut ignored);
             if let (true, Some(now)) = (several, current) {
                 // The session's times start where it did.
                 let offset = from as f32 / RATE as f32;

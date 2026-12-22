@@ -169,6 +169,11 @@ impl<'m> Session<'m> {
         self.m.code(self.lang)
     }
 
+    /// Harf: the audio ends with the next push, so no more re-decodes on the way: [`Self::finish`] does the last one.
+    pub fn ending(&mut self) {
+        self.gap = f64::MAX;
+    }
+
     /// Feed 16 kHz audio (any length); returns what changed.
     pub fn push(&mut self, x: &[f32]) -> Vec<Event> {
         let m = self.m;

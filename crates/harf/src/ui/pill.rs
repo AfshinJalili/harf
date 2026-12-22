@@ -192,11 +192,10 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         .border(1.0, rune::Color::WHITE.alpha(0.13))
         .shadow(6.0, 22.0, rune::Color::BLACK.alpha(0.38))
         .motion(rune::tok::motion::SNAPPY)
-        // New words come in while the pill is still growing.
-        .clip_fade_x_edges(16.0, 16.0)
         .child(lead);
     if let Some(b) = body {
-        pill = pill.child(b);
+        // New words come in while the pill is still growing: they show as the room for them does.
+        pill = pill.child(row().key("body").center_y().motion(rune::tok::motion::SNAPPY).clip_x().child(b));
     }
     if s.fell_back && working {
         pill = pill.child(icon(&icons::LAPTOP, 15.0).key("here").color(soft));
