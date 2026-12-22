@@ -186,11 +186,26 @@ fn entry(s: &Ui, k: &Kit, e: &Entry) -> El {
     c
 }
 
-/// `com.mitchellh.ghostty` as Ghostty.
+/// `com.mitchellh.ghostty` as Ghostty, and a browser's `chrome-contacts.google.com__-Default` as Google Contacts.
 pub fn app_name(class: &str) -> String {
-    let short = class.rsplit('.').find(|p| !matches!(p.to_lowercase().as_str(), "desktop" | "app" | "client" | "")).unwrap_or(class);
-    let mut c = short.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+    let big = |w: &str| {
+        let mut c = w.chars();
+        c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect::<String>())
+    };
+    let web = ["chrome-", "chromium-", "brave-", "msedge-", "vivaldi-"].iter().find_map(|b| class.strip_prefix(b)?.split_once("__"));
+    if let Some((site, path)) = web {
+        let mut names: Vec<&str> = site.split('.').collect();
+        names.pop();
+        names.retain(|n| !matches!(*n, "www" | "web" | "app"));
+        if !names.is_empty() {
+            return names.iter().rev().map(|n| big(n)).collect::<Vec<_>>().join(" ");
+        }
+        // A page on this computer.
+        if let Some(page) = path.split(".htm").next().and_then(|p| p.rsplit('_').next()).filter(|p| !p.is_empty()) {
+            return big(page);
+        }
+    }
+    big(class.rsplit('.').find(|p| !matches!(p.to_lowercase().as_str(), "desktop" | "app" | "client" | "")).unwrap_or(class))
 }
 
 /// Why it failed, for people.
@@ -212,4 +227,23 @@ fn reason(l: Lang, error: &str) -> String {
         ("no speech model", l.t("The speech model wasn't there.", "مدل گفتار در دسترس نبود.")),
     ];
     known.iter().find(|(e, _)| error.contains(e)).map_or_else(|| error.to_owned(), |(_, t)| (*t).to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names_apps_as_people_do() {
+        for (class, name) in [
+            ("com.mitchellh.ghostty", "Ghostty"),
+            ("foot", "Foot"),
+            ("org.telegram.desktop", "Telegram"),
+            ("chrome-web.telegram.org__k_-Default", "Telegram"),
+            ("chrome-contacts.google.com__-Default", "Google Contacts"),
+            ("brave-app.hey.com__-Profile_1", "Hey"),
+            ("chrome-__home_me_mail.html-Default", "Mail"),
+            ("chrome-", "Chrome-"),
+        ] {
+            assert_eq!(super::app_name(class), name, "{class}");
+        }
+    }
 }

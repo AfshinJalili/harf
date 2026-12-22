@@ -23,9 +23,9 @@ spaces = [e for e in log if e["what"] == "workspace"]
 caps = [
     (.35, "Hold the key and talk."),
     (at(ups[0]) - .1, "Let go. It's written."),
-    (at(spaces[1]) + .35, "Persian works the same."),
+    (at(spaces[0]) + .35, "Persian works the same."),
     (at(downs[2]) - .55, "So do both, in one breath."),
-    (at(spaces[2]) + .3, "Any app. The terminal too."),
+    (at(spaces[1]) + .3, "Any app. The terminal too."),
     (at(clicks[0]) - .5, "Your last dictations, one click away."),
     (at(clicks[2]) + .5, "And a window for everything else."),
 ]
@@ -33,8 +33,8 @@ caps = [(t, caps[i + 1][0] - .12 if i + 1 < len(caps) else end - .1, c) for i, (
 
 # The camera: where it looks (in screen points of 1920×1080) and how close.
 cam = [(0, 960, 540, 1.0)]
-for d, w, y in zip(downs, wrote, (560, 610, 610, 560)):
-    cam += [(at(d) - .5, 960, y, 1.13), (at(w) + 1.0, 960, 540, 1.0)]
+for d, w, y in zip(downs, wrote, (575, 590, 590, 560)):
+    cam += [(at(d) - .5, 960, y, 1.1), (at(w) + 1.0, 960, 540, 1.0)]
 cam += [(at(clicks[0]) - .2, 1500, 400, 1.22), (at(clicks[2]) + .25, 960, 540, 1.0)]
 
 frame = lambda x, y, s: f"x:{(960 - x) * s + 0:.1f},y:{(540 - y) * s:.1f},scale:{s}"
@@ -48,12 +48,12 @@ page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Har
 <style>
 body,#root{{width:1920px;height:1080px}}
 #cam{{position:absolute;inset:0;transform-origin:50% 50%}} #cam video{{width:1920px;height:1080px;display:block}}
-#shade{{position:absolute;left:0;right:0;bottom:0;height:300px;background:linear-gradient(transparent,rgba(10,13,16,.78))}}
+#shade{{position:absolute;left:0;right:0;bottom:0;height:420px;background:radial-gradient(760px 330px at 0 100%,rgba(8,11,14,.86),transparent),radial-gradient(900px 330px at 100% 100%,rgba(8,11,14,.86),transparent)}}
 #keybox{{position:absolute;left:64px;bottom:62px}} #key{{font-size:30px;height:74px;padding:0 30px}}
 .cap{{position:absolute;right:64px;bottom:68px;width:600px;text-align:right;font-size:34px;font-weight:600;letter-spacing:-.01em;line-height:1.25;opacity:0;text-shadow:0 2px 18px rgba(0,0,0,.6)}}
 #endcard{{background:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0}}
 #endcard h1{{font-size:78px;font-weight:700;letter-spacing:-.03em;margin-top:52px}} #endcard p{{font-size:34px;color:var(--soft);margin-top:18px}} #endcard .url{{font-size:30px;color:var(--firuzeh);margin-top:44px;font-weight:600}}
-#endcard small{{position:absolute;bottom:44px;font-size:21px;color:#77808a}}
+#endcard small{{position:absolute;bottom:44px;font-size:22px;color:#98A0A8}}
 </style></head><body>
 <div id="root" data-composition-id="main" data-start="0" data-duration="{length}" data-width="1920" data-height="1080">
 <div id="cam"><video id="v" class="clip" data-start="0" data-duration="{end + .7:.3f}" data-media-start="{CUT}" data-track-index="0" src="assets/take.mp4" muted playsinline></video></div>
