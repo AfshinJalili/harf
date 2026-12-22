@@ -44,7 +44,7 @@ curl -fsSL https://github.com/AfshinJalili/harf/releases/latest/download/install
 
 <div dir="rtl">
 
-روی آرچ و Omarchy بسته‌ی `harf-bin` در AUR است. بسته‌های `deb` و `rpm` و `AppImage` را از [صفحه‌ی انتشارها](https://github.com/AfshinJalili/harf/releases/latest) بگیر.
+همین خط روی آرچ و Omarchy هم کار می‌کند. برای بسته‌ی آرچ یک PKGBUILD در [packaging/aur-bin](packaging/aur-bin) هست. بسته‌های `deb` و `rpm` و `AppImage` را از [صفحه‌ی انتشارها](https://github.com/AfshinJalili/harf/releases/latest) بگیر.
 
 بعد **حرف** را باز کن. پنج قدم کوتاه دارد و زبان فارسی را همان اول می‌توانی انتخاب کنی.
 

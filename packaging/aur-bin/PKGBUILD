@@ -3,18 +3,20 @@ pkgname=harf-bin
 pkgver=1.0.0
 pkgrel=1
 pkgdesc="Voice dictation in any app, on your computer or through Gemini (ready-built)"
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url="https://github.com/AfshinJalili/harf"
 license=('GPL-3.0-or-later')
 depends=('gcc-libs' 'glibc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayland' 'hicolor-icon-theme')
 optdepends=('vulkan-driver: draw with the GPU')
 provides=('harf')
 conflicts=('harf')
-source=("$url/releases/download/v$pkgver/harf-$pkgver-linux-x86_64.tar.gz")
-sha256sums=('SKIP') # updpkgsums fills this in once the release exists
+source_x86_64=("$url/releases/download/v$pkgver/harf-$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/harf-$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('c078b9f6c915af6b4f45a745f7f293ce305eaa27319e8e818921a25d2b1969e0')
+sha256sums_aarch64=('53117f53a6872157450a64843a6ea07f14d5da2d63159f52c0f2062021f4671f')
 options=('!strip')
 
 package() {
   mkdir -p "$pkgdir/usr"
-  cp -a "harf-$pkgver-linux-x86_64/." "$pkgdir/usr/"
+  cp -a "harf-$pkgver-linux-$CARCH/." "$pkgdir/usr/"
 }

@@ -46,10 +46,11 @@ It runs on your own computer, and it's at home in Persian, English, and both in 
 | | |
 | --- | --- |
 | **Any distribution** | `curl -fsSL https://github.com/AfshinJalili/harf/releases/latest/download/install.sh \| sh` |
-| **Arch, Omarchy** | `yay -S harf-bin` |
+| **Arch, Omarchy** | the line above, or as a package: `git clone https://github.com/AfshinJalili/harf && cd harf/packaging/aur-bin && makepkg -si` |
 | **Debian 12, Ubuntu 22.04 and newer** | [`harf_1.0.0_amd64.deb`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo apt install ./harf_1.0.0_amd64.deb` |
 | **Fedora, openSUSE** | [`harf-1.0.0-1.x86_64.rpm`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo dnf install ./harf-1.0.0-1.x86_64.rpm` |
 | **Without installing** | [`Harf-1.0.0-x86_64.AppImage`](https://github.com/AfshinJalili/harf/releases/latest) |
+| **ARM** | the first line works there too, and [each package](https://github.com/AfshinJalili/harf/releases/latest) has an ARM one |
 
 Then start **Harf** from your launcher. Five short steps later you're dictating.
 
