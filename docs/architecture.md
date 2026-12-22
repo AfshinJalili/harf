@@ -57,3 +57,5 @@ flowchart LR
 | Hyprland | bound at runtime, bare modifiers too | yes |
 | Sway | bound at runtime over its socket. It never says when a bare modifier is let go after another key joined, so those are tapped | yes |
 | others | the GlobalShortcuts portal, if the desktop has it | text goes to the clipboard where there's no virtual keyboard |
+
+GNOME lets nothing float above the windows and no background app set the clipboard. There a notification takes the pill's place, because a window would take the focus from the one you're writing in, and the text goes to the clipboard through XWayland, which GNOME does listen to.

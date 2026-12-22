@@ -123,7 +123,7 @@ pub fn run(background: bool, page: Option<String>) {
     let shared = Arc::new(settings.clone());
     let pill_state = pill::state(shared.clone());
     let bars = pill_state.bars.clone();
-    let pill = pill::Handle::new(app.overlay(pill::overlay(&settings), pill_state), bars);
+    let pill = pill::Handle::new(app.overlay(pill::overlay(&settings), pill_state), bars, shared.clone());
     let panel = app.overlay(panel::overlay(), panel::blank());
     let panel_open = Arc::new(AtomicBool::new(false));
 

@@ -35,6 +35,23 @@ pub fn portal() -> bool {
     matches!(desktop(), Desktop::Wayland | Desktop::X11)
 }
 
+/// Whether something can float above the windows without being one: the wlr layer shell.
+pub fn floats() -> bool {
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::wl_registry::{Event, WlRegistry};
+    use wayland_client::{Connection, Dispatch, QueueHandle};
+    struct Nobody;
+    impl Dispatch<WlRegistry, GlobalListContents> for Nobody {
+        fn event(_: &mut Self, _: &WlRegistry, _: Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+    if desktop() != Desktop::Wayland {
+        return true;
+    }
+    let Ok(c) = Connection::connect_to_env() else { return true };
+    let Ok((globals, _)) = registry_queue_init::<Nobody>(&c) else { return true };
+    globals.contents().with_list(|l| l.iter().any(|g| g.interface == "zwlr_layer_shell_v1"))
+}
+
 /// The focused window.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Window {

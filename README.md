@@ -61,10 +61,11 @@ The installer puts Harf in `~/.local` without root. The same line with `| sh -s 
 | --- | --- | --- |
 | **Hyprland** | any key, Right Ctrl alone too | yes |
 | **Sway** | any key; a bare modifier like Right Ctrl is tapped, not held | yes |
-| KDE Plasma, GNOME 48 and newer | asked for through the desktop's portal | on the clipboard, you press Ctrl+V |
+| **GNOME** 48 and newer | one with a modifier, like Ctrl+Alt+Space; GNOME asks you once | on the clipboard, you press Ctrl+V. Notifications stand in for the pill |
+| KDE Plasma | the same, through its portal | on the clipboard, you press Ctrl+V |
 | Others | bind `harf toggle` yourself | on the clipboard, you press Ctrl+V |
 
-Harf was made and tested on Hyprland. It needs Wayland, and PipeWire or PulseAudio.
+Harf was made on Hyprland and tested there, on Sway and on GNOME 51. KDE should work and hasn't been tried. GNOME shows the tray icon only with the AppIndicator extension, which Ubuntu has. Harf needs Wayland, and PipeWire or PulseAudio.
 
 ## Use it
 

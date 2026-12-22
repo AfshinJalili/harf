@@ -6,6 +6,7 @@ pub mod desktop;
 pub mod keyboard;
 pub mod media;
 pub mod mic;
+pub mod notify;
 pub mod shortcuts;
 pub mod sound;
 pub mod tray;

@@ -1,7 +1,7 @@
 //! The pill: a small capsule above everything while you talk. It takes no clicks and no keys.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harf_core::settings::{PillPlace, Settings};
@@ -13,6 +13,8 @@ use super::mark::{Bars, meter};
 use super::{FIRUZEH, Lang, hex, icons, kit};
 use crate::dictation::{Failure, Nothing, Pill};
 use crate::insert::Landed;
+use crate::platform::desktop;
+use crate::platform::notify::Notifier;
 
 /// Room for the widest pill and its shadow.
 const SIZE: (f32, f32) = (640.0, 110.0);
@@ -68,25 +70,72 @@ pub struct Handle {
     /// Counts the pills, so an old one's timer doesn't hide a new one.
     turn: Arc<AtomicU64>,
     since: Instant,
+    /// Where nothing can float above the windows.
+    instead: Option<(Notifier, Arc<Mutex<Told>>)>,
+}
+/// What the notification says now.
+struct Told {
+    settings: Arc<Settings>,
+    pill: Pill,
+    words: String,
+    at: Instant,
 }
 impl Handle {
-    pub fn new(overlay: OverlayHandle<State>, bars: Bars) -> Self {
-        Self { overlay, bars, turn: Arc::default(), since: Instant::now() }
+    pub fn new(overlay: OverlayHandle<State>, bars: Bars, settings: Arc<Settings>) -> Self {
+        let instead = (!desktop::floats()).then(|| {
+            (Notifier::new(), Arc::new(Mutex::new(Told { settings, pill: Pill::Hidden, words: String::new(), at: Instant::now() })))
+        });
+        Self { overlay, bars, turn: Arc::default(), since: Instant::now(), instead }
+    }
+    /// Changes the notification. False: there's a pill for that here.
+    fn tell(&self, change: impl FnOnce(&mut Told) -> bool) -> bool {
+        let Some((notifier, told)) = &self.instead else { return false };
+        let mut t = told.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if change(&mut t) && t.settings.pill {
+            let words = said(Lang::of(&t.settings), &t.pill, &t.settings);
+            notifier.show((!words.is_empty()).then(|| (words, t.words.clone())));
+        }
+        true
     }
     pub fn level(&self, level: f32) {
         self.bars.level(level, self.since.elapsed().as_secs_f32());
     }
     pub fn words(&self, text: String, tail: String) {
+        let live = |t: &mut Told| {
+            // Often enough to follow, not so often that it flickers.
+            let now = t.settings.live_words && t.at.elapsed() > Duration::from_millis(900);
+            if now {
+                (t.words, t.at) = (recent(&join(&text, &tail), 90), Instant::now());
+            }
+            now
+        };
+        if self.tell(live) {
+            return;
+        }
         self.overlay.update(|s, _| (s.text, s.tail) = (text, tail));
     }
     pub fn fell_back(&self) {
         self.overlay.update(|s, _| s.fell_back = true);
     }
     pub fn settings(&self, new: Arc<Settings>) {
+        self.tell(|t| {
+            t.settings = new.clone();
+            false
+        });
         self.overlay.set_placement(Some(placement(&new)));
         self.overlay.update(|s, _| s.settings = new);
     }
     pub fn show(&self, pill: Pill) {
+        let said = |t: &mut Told| {
+            if !matches!(pill, Pill::Transcribing | Pill::CleaningUp) {
+                t.words.clear();
+            }
+            t.pill = pill.clone();
+            true
+        };
+        if self.tell(said) {
+            return;
+        }
         let turn = self.turn.fetch_add(1, Ordering::Relaxed) + 1;
         let mine = {
             let t = self.turn.clone();
@@ -158,6 +207,26 @@ fn failure(l: Lang, f: Failure, kept: bool) -> String {
     format!("{what}{where_}")
 }
 
+/// The words of a pill, when they aren't yours.
+fn said(l: Lang, pill: &Pill, s: &Settings) -> String {
+    match pill {
+        Pill::Hidden => String::new(),
+        Pill::Listening { latched: true, .. } => l.t("Listening. Press again to finish.", "می‌شنوم. برای پایان دوباره بزن.").into(),
+        Pill::Listening { .. } => l.t("Listening", "می‌شنوم").into(),
+        Pill::Transcribing | Pill::CleaningUp => l.t("Writing", "می‌نویسم").into(),
+        Pill::Done { landed: Landed::Pasted, words: 1 } => l.t("1 word", "۱ کلمه").into(),
+        Pill::Done { landed: Landed::Pasted, words } => l.with("{} words", "{} کلمه", words),
+        Pill::Done { .. } if s.insert == harf_core::settings::Insert::Clipboard => l.t("Copied", "کپی شد").into(),
+        Pill::Done { .. } => l.t("Copied. Press Ctrl+V to paste it.", "کپی شد. برای چسباندن Ctrl+V بزن.").into(),
+        Pill::Nothing(Nothing::Cancelled) => l.t("Cancelled", "لغو شد").into(),
+        Pill::Nothing(Nothing::TooShort) => {
+            l.t("Too short. Hold the key while you talk.", "خیلی کوتاه بود. موقع حرف زدن کلید را نگه دار.").into()
+        }
+        Pill::Nothing(Nothing::Silence) => l.t("Didn't hear anything", "چیزی نشنیدم").into(),
+        Pill::Failed(f, kept) => failure(l, *f, *kept),
+    }
+}
+
 pub fn view(s: &State, _: &mut Cx<State>) -> El {
     let l = Lang::of(&s.settings);
     // Dark on every desktop: it floats over other apps' windows.
@@ -169,7 +238,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
     let working = matches!(s.pill, Pill::Listening { .. } | Pill::Transcribing | Pill::CleaningUp);
     if working {
         lead = meter(&s.bars, paper, voice);
-        let live = harf_core_join(&s.text, &s.tail);
+        let live = join(&s.text, &s.tail);
         body = if s.settings.live_words && !live.is_empty() {
             // One line that keeps its newest words in sight.
             let recent = recent(&live, 58);
@@ -182,33 +251,20 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
                     .max_w(430.0),
             )
         } else {
-            match s.pill {
-                Pill::Listening { latched: true, .. } => {
-                    Some(say(l.t("Listening. Press again to finish.", "می‌شنوم. برای پایان دوباره بزن.").into(), soft))
-                }
-                Pill::Listening { .. } => Some(say(l.t("Listening", "می‌شنوم").into(), soft)),
-                _ => Some(say(l.t("Writing", "می‌نویسم").into(), soft)),
-            }
+            Some(say(said(l, &s.pill, &s.settings), soft))
         };
         if s.pill == Pill::CleaningUp {
             body = body.map(|b| row().key("cleaning").gap(10.0).center_y().child(b).child(icon(&icons::SPARKLES, 15.0).color(voice)));
         }
     } else {
-        let (glyph, ink, words): (&'static rune::Icon, _, String) = match &s.pill {
-            Pill::Done { landed: Landed::Pasted, words } => {
-                (&icons::CHECK, voice, if *words == 1 { l.t("1 word", "۱ کلمه").into() } else { l.with("{} words", "{} کلمه", words) })
-            }
-            Pill::Done { landed: Landed::Copied, .. } if s.settings.insert == harf_core::settings::Insert::Clipboard => {
-                (&icons::COPY, voice, l.t("Copied", "کپی شد").into())
-            }
-            Pill::Done { .. } => (&icons::COPY, voice, l.t("Copied. Press Ctrl+V to paste it.", "کپی شد. برای چسباندن Ctrl+V بزن.").into()),
-            Pill::Nothing(Nothing::Cancelled) => (&icons::CLOSE, soft, l.t("Cancelled", "لغو شد").into()),
-            Pill::Nothing(Nothing::TooShort) => {
-                (&icons::MIC, soft, l.t("Too short. Hold the key while you talk.", "خیلی کوتاه بود. موقع حرف زدن کلید را نگه دار.").into())
-            }
-            Pill::Nothing(Nothing::Silence) => (&icons::MIC, soft, l.t("Didn't hear anything", "چیزی نشنیدم").into()),
-            Pill::Failed(f, kept) => (&icons::ALERT, hex(0xF2_8B7D), failure(l, *f, *kept)),
-            _ => (&icons::CHECK, soft, String::new()),
+        let words = said(l, &s.pill, &s.settings);
+        let (glyph, ink): (&'static rune::Icon, _) = match &s.pill {
+            Pill::Done { landed: Landed::Copied, .. } => (&icons::COPY, voice),
+            Pill::Done { .. } => (&icons::CHECK, voice),
+            Pill::Nothing(Nothing::Cancelled) => (&icons::CLOSE, soft),
+            Pill::Nothing(_) => (&icons::MIC, soft),
+            Pill::Failed(..) => (&icons::ALERT, hex(0xF2_8B7D)),
+            _ => (&icons::CHECK, soft),
         };
         lead = icon(glyph, 18.0).color(ink);
         if !words.is_empty() {
@@ -239,7 +295,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
     if s.shown { frame.child(pill.transition(crate::ui::rise(up))) } else { frame.child(el().key("none")) }
 }
 
-fn harf_core_join(a: &str, b: &str) -> String {
+fn join(a: &str, b: &str) -> String {
     match (a.trim(), b.trim()) {
         ("", x) | (x, "") => x.into(),
         (a, b) => format!("{a} {b}"),
