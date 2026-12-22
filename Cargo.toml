@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/harf-core", "crates/harf"]
+members = ["crates/harf-core", "crates/harf", "crates/harf-bench"]
 exclude = ["vendor"]
 
 [workspace.package]
@@ -14,6 +14,7 @@ repository = "https://github.com/AfshinJalili/harf"
 harf-core = { path = "crates/harf-core" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

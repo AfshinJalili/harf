@@ -12,10 +12,8 @@ use serde_json::Value;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "kebab-case")]
 pub enum Request {
-    /// Open the microphone: the key is down, but it may be for something else.
-    Arm,
-    /// It was. Forget what the microphone heard.
-    Disarm,
+    /// The dictation key went down or up, on desktops that run a command for it.
+    Key { up: bool },
     Start,
     Stop,
     Toggle,
