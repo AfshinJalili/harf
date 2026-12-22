@@ -156,7 +156,7 @@ pub fn run(background: bool, page: Option<String>) {
     let icon: Arc<Mutex<Option<tray::Icon>>> = Arc::default();
     let hub: Arc<Mutex<Option<Arc<Hub>>>> = Arc::default();
     let hub_status = status.clone();
-    let portal = Portal { window: window.clone(), status, tx: early.clone(), bound: Mutex::default() };
+    let portal = Arc::new(Portal { window: window.clone(), status, tx: early.clone(), bound: Mutex::default() });
     let news = {
         let (pill, window, panel, icon, shortcuts, hub) =
             (pill, window.clone(), panel.clone(), icon.clone(), shortcuts.clone(), hub.clone());
@@ -216,7 +216,11 @@ pub fn run(background: bool, page: Option<String>) {
                     let key = |t: &str| t.parse::<Shortcut>().ok();
                     let wanted = Wanted { dictate: key(&new.shortcut), paste_last: key(&new.paste_last_shortcut) };
                     shortcuts.want(wanted.clone());
-                    portal.want(&wanted, lang, new.set_up);
+                    // The desktop may ask at once, so not before Harf has been set up. The answer can take minutes.
+                    if desktop::portal() && new.set_up {
+                        let portal = portal.clone();
+                        std::thread::spawn(move || portal.want(&wanted, lang));
+                    }
                 }
                 if changed(|s| format!("{} {:?} {}", s.tray, s.ui_language, s.enabled)) {
                     let mut i = icon.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -390,12 +394,8 @@ struct Portal {
     bound: Mutex<Vec<rune::ShortcutId>>,
 }
 impl Portal {
-    fn want(&self, w: &Wanted, l: Lang, set_up: bool) {
+    fn want(&self, w: &Wanted, l: Lang) {
         let mut trouble = None;
-        // The desktop may ask at once, so not before Harf has been set up.
-        if !desktop::portal() || !set_up {
-            return;
-        }
         let mut bound = self.bound.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         for id in bound.drain(..) {
             let _ = self.window.unregister_shortcut(id);
@@ -406,16 +406,20 @@ impl Portal {
                 trouble = Some(format!("{k} can't be a shortcut here"));
                 return;
             };
-            let tx = self.tx.clone();
-            let r = self.window.register_hold_shortcut_named(key, id, what, move |_: &mut Ui, e: GlobalShortcutEvent, _: &mut Tx| {
-                let input = if e.phase == ShortcutPhase::Pressed { Input::Down } else { Input::Up };
-                if let Some(m) = msg(input) {
-                    let _ = tx.send(m);
+            for _ in 0..50 {
+                let tx = self.tx.clone();
+                let on = move |_: &mut Ui, e: GlobalShortcutEvent, _: &mut Tx| {
+                    let input = if e.phase == ShortcutPhase::Pressed { Input::Down } else { Input::Up };
+                    if let Some(m) = msg(input) {
+                        let _ = tx.send(m);
+                    }
+                };
+                match self.window.register_hold_shortcut_named(key.clone(), id, what, on) {
+                    Ok(id) => return bound.push(id),
+                    // At the start this can come before the app itself does.
+                    Err(rune::ShortcutError::NotRunning) => std::thread::sleep(Duration::from_millis(100)),
+                    Err(e) => return trouble = Some(format!("{e:?}")),
                 }
-            });
-            match r {
-                Ok(id) => bound.push(id),
-                Err(e) => trouble = Some(format!("{e:?}")),
             }
         };
         add(&w.dictate, "dictate", l.t("Dictate", "دیکته"), |i| Some(Msg::Key(i)));
