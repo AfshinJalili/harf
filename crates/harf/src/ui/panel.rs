@@ -64,6 +64,9 @@ pub fn overlay() -> OverlaySpec<State> {
             input: OverlayInput::Regions,
             ..OverlayOptions::default()
         })
+        // Clicks beside the panel are caught one layer below it: on the same one the catcher may end up
+        // above the panel and take its clicks too.
+        .outside_layer(rune::WaylandLayer::Top)
         .outside("harf-panel-outside", |s: &mut State, _, _| s.leave())
         .on_key(|s: &mut State, e: &rune::KeyEvent, _: &mut rune::Tx| {
             let escape = e.key == rune::Key::Escape;

@@ -5,6 +5,7 @@
 //! wins, so switching language halfway works. Languages that live in different model files are
 //! told apart by the language detector, stretch by stretch.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
@@ -93,32 +94,42 @@ impl Runtime {
     }
 
     /// The speech in short, overlapping pieces, each with how likely the languages are.
-    fn windows(&self, audio: &[f32]) -> Option<Vec<Window>> {
-        let ranges = self.lid.as_ref()?.speech_ranges(audio)?;
+    fn windows(&self, audio: &[f32], ear: &mut Ear) -> Option<Vec<Window>> {
+        ear.ranges = self.lid.as_ref()?.more_speech(&mut ear.speech, audio)?;
         let mut windows: Vec<Window> = Vec::new();
-        for (n, r) in ranges.iter().enumerate() {
-            let (start, end) = *r;
-            // Evenly spread, each half over the one before at the least.
-            let more = (end - start).saturating_sub(WINDOW);
-            let steps = more.div_ceil(WINDOW / 2);
-            for i in 0..=steps {
-                let at = start + more * i / steps.max(1);
-                let to = (at + WINDOW).min(end);
-                windows.push(Window { range: at..to, stretch: n, odds: self.hear(&audio[at..to])? });
+        for (stretch, (start, end)) in ear.ranges.iter().copied().enumerate() {
+            let mut at = start;
+            loop {
+                // The last one ends where the speech does; the others keep their places while it grows.
+                let last = at + WINDOW + RATE / 5 >= end;
+                let range = if last { end.saturating_sub(WINDOW).max(start)..end } else { at..at + WINDOW };
+                let odds = match ear.odds.get(&range) {
+                    Some(o) => o.clone(),
+                    None => {
+                        let o = self.hear(&audio[range.clone()])?;
+                        ear.odds.insert(range.clone(), o.clone());
+                        o
+                    }
+                };
+                windows.push(Window { range, stretch, odds });
+                if last {
+                    break;
+                }
+                at += WINDOW / 2;
             }
         }
         Some(windows)
     }
 
-    /// The recording cut into runs of one language each, with the language's place in `langs`.
-    /// None: there's only one language, or no way to tell.
-    pub fn runs(&self, audio: &[f32]) -> Option<Vec<(Range<usize>, usize)>> {
-        let windows = self.windows(audio)?;
+    /// The recording cut into runs of one language each. None: there's only one language, no speech,
+    /// or no way to tell.
+    fn runs(&self, audio: &[f32], ear: &mut Ear) -> Option<Vec<Run>> {
+        let windows = self.windows(audio, ear)?;
         if windows.is_empty() {
             return None;
         }
         let picked = settle(&windows);
-        let mut runs: Vec<(Range<usize>, usize)> = Vec::new();
+        let mut runs: Vec<Run> = Vec::new();
         for (w, lang) in windows.iter().zip(&picked) {
             match runs.last_mut() {
                 Some((r, last)) if last == lang => r.end = w.range.end,
@@ -140,46 +151,59 @@ impl Runtime {
 
     /// A finished recording: text and main language.
     pub fn transcribe(&self, audio: &[f32], job: &Job) -> (String, String, &'static str) {
-        match self.runs(audio) {
-            Some(runs) => self.write(audio, &runs, job),
-            None => self.write(audio, &[(0..audio.len(), 0)], job),
-        }
+        let mut ear = Ear::default();
+        let runs = self.runs(audio, &mut ear).unwrap_or_else(|| vec![(0..audio.len(), 0)]);
+        let (lang, model) = self.main(&runs);
+        (self.write(audio, &runs, &ear.ranges, job), lang, model)
+    }
+
+    /// The language most was said in, and its model.
+    fn main(&self, runs: &[Run]) -> (String, &'static str) {
+        let ours = self.langs();
+        let said = |l: usize| runs.iter().filter(|(_, x)| *x == l).map(|(r, _)| r.len()).sum::<usize>();
+        let lang = ours[(0..ours.len()).rev().max_by_key(|l| said(*l)).unwrap_or(0)];
+        (lang.to_owned(), self.models[self.model_for(lang).unwrap_or(0)].id)
     }
 
     /// Writes each run in its language.
-    fn write(&self, audio: &[f32], runs: &[(Range<usize>, usize)], job: &Job) -> (String, String, &'static str) {
+    fn write(&self, audio: &[f32], runs: &[Run], speech: &[(usize, usize)], job: &Job) -> String {
         let ours: Vec<String> = self.langs().into_iter().map(str::to_owned).collect();
         let phrases = phrases(job);
-        let speech = self.lid.as_ref().filter(|_| ours.len() > 1).and_then(|l| l.speech_ranges(audio)).unwrap_or_default();
         let mut text = String::new();
-        let mut spoken = vec![0usize; ours.len()];
         for (range, lang) in runs {
             let mut words = self.words(audio, range.clone(), *lang, &ours, &phrases);
-            spoken[*lang] += words.len();
-            for (l, n) in self.fill(audio, &mut words, range, *lang, &speech, &ours, &phrases) {
-                spoken[l] += n;
-            }
+            self.fill(audio, &mut words, range, *lang, speech, &ours, &phrases);
             let mut piece = String::new();
             Written::append(&mut piece, &words);
             text = join(&text, &piece);
         }
-        let main = (0..ours.len()).max_by_key(|i| spoken[*i]).unwrap_or(0);
-        (text, ours[main].clone(), self.models[self.model_for(&ours[main]).unwrap_or(0)].id)
+        text
     }
 
-    /// Speech that gave no words was in another language, or it's lost: looks again. Returns the
-    /// languages found that way and how many words.
+    /// Writes `runs`, going on from the text of the `settled` ones if they're still the same.
+    fn write_on(&self, audio: &[f32], before: &str, settled: &[Run], runs: &[Run], speech: &[(usize, usize)], job: &Job) -> String {
+        if settled.is_empty() || !same(settled, runs) {
+            return self.write(audio, runs, speech, job);
+        }
+        let mut rest = runs[settled.len()..].to_vec();
+        if let (Some((r, _)), Some((last, _))) = (rest.first_mut(), settled.last()) {
+            r.start = last.end;
+        }
+        join(before, &self.write(audio, &rest, speech, job))
+    }
+
+    /// Speech that gave no words was in another language, or it's lost: looks again. True if that
+    /// found something.
     #[allow(clippy::too_many_arguments)]
-    fn fill(&self, audio: &[f32], words: &mut Vec<tinyasr::Word>, range: &Range<usize>, lang: usize, speech: &[(usize, usize)], ours: &[String], phrases: &[String]) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
+    fn fill(&self, audio: &[f32], words: &mut Vec<tinyasr::Word>, range: &Range<usize>, lang: usize, speech: &[(usize, usize)], ours: &[String], phrases: &[String]) -> bool {
+        let mut any = false;
         for hole in holes(words, range, speech).into_iter().rev() {
-            let found = (0..ours.len()).filter(|l| *l != lang).map(|l| (l, self.words(audio, hole.range.clone(), l, ours, phrases))).find(|(_, w)| !w.is_empty());
-            if let Some((l, w)) = found {
-                out.push((l, w.len()));
+            if let Some(w) = (0..ours.len()).filter(|l| *l != lang).map(|l| self.words(audio, hole.range.clone(), l, ours, phrases)).find(|w| !w.is_empty()) {
                 words.splice(hole.at..hole.at, w);
+                any = true;
             }
         }
-        out
+        any
     }
 
     /// The words of one stretch, with their times in the whole recording.
@@ -193,6 +217,23 @@ impl Runtime {
         let from = range.start as f32 / RATE as f32;
         t.flatten().map(|w| tinyasr::Word { start: w.start + from, end: w.end + from, ..w }).collect()
     }
+}
+
+/// A stretch in one language, with the language's place in `langs`.
+type Run = (Range<usize>, usize);
+
+/// What was found out about a recording so far, so that a look at more of it only hears what's new.
+#[derive(Default)]
+struct Ear {
+    speech: lid::Speech,
+    ranges: Vec<(usize, usize)>,
+    odds: HashMap<Range<usize>, Vec<f32>>,
+}
+
+/// Whether `new` starts with the runs already written. A cut may have moved a little since: what's
+/// written on both of its sides fits the old one.
+fn same(written: &[Run], new: &[Run]) -> bool {
+    written.len() <= new.len() && written.iter().zip(new).all(|((a, k), (b, l))| k == l && a.end.abs_diff(b.end) <= RATE * 7 / 10)
 }
 
 /// A stretch of speech without words, and the place in the text where they're missing.
@@ -389,7 +430,8 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
     let mut session = open(current);
     let mut written = Written::default();
     // What was said in the languages before this one, and where this one starts.
-    let (mut before, mut from) = (String::new(), 0);
+    let (mut before, mut settled, mut from) = (String::new(), Vec::<Run>::new(), 0);
+    let mut ear = Ear::default();
     let mut audio: Vec<f32> = Vec::new();
     let mut look_at = RATE;
     let mut ignored = String::new();
@@ -412,16 +454,11 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
         let mut changed = audio.len() > had && written.apply(session.push(&audio[had..]), &mut ignored);
         // Which language is it by now?
         if several && !end && audio.len() >= look_at {
-            look_at = audio.len() + RATE * 3 / 2;
-            // Only the part that may still turn out to be another language.
-            if let Some(runs) = rt.runs(&audio[from..]) && let Some((last, lang)) = runs.last().cloned() && Some(lang) != current && (last.len() >= RATE || runs.len() == 1) {
-                if runs.len() > 1 {
-                    // The language changed on the way: what came before it is settled now.
-                    let (text, ..) = rt.write(&audio[from..], &runs[..runs.len() - 1], job);
-                    before = join(&before, &text);
-                    from += last.start;
-                }
-                current = Some(lang);
+            look_at = audio.len() + RATE;
+            if let Some(mut runs) = rt.runs(&audio, &mut ear) && let Some((last, lang)) = runs.pop() && Some(lang) != current && (last.len() >= RATE || runs.is_empty()) {
+                // What came before the change is settled now.
+                before = rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job);
+                (from, settled, current) = (last.start, runs, Some(lang));
                 session = open(current);
                 written = Written::default();
                 written.apply(session.push(&audio[from..]), &mut ignored);
@@ -437,25 +474,23 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
         }
     }
     on(Update::Step(Step::Transcribing));
-    // One more look at the whole of it. The session did the work already if it was right.
-    let runs = if several { rt.runs(&audio) } else { None };
-    let (text, lang, model) = match runs {
-        Some(runs) if runs.len() > 1 || Some(runs[0].1) != current => rt.write(&audio, &runs, job),
+    // One more look at the whole of it. Most of the work is done already if the language was right.
+    let runs = if several { rt.runs(&audio, &mut ear) } else { None };
+    let (lang, model) = runs.as_ref().map_or_else(|| rt.main(&[(0..audio.len(), current.unwrap_or(0))]), |r| rt.main(r));
+    let text = match runs {
+        Some(runs) if runs.len() != settled.len() + 1 || !same(&settled, &runs) || runs.last().map(|r| r.1) != current => rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job),
         _ => {
             written.apply(session.finish(), &mut ignored);
-            let lang = session.lang().to_owned();
-            let model = rt.model_for(&lang).map_or(rt.models[0].id, |m| rt.models[m].id);
-            if let (true, Some(now)) = (several, ours.iter().position(|l| *l == lang)) {
+            if let (true, Some(now)) = (several, current) {
                 // The session's times start where it did.
                 let offset = from as f32 / RATE as f32;
                 let mut words: Vec<tinyasr::Word> = written.words.iter().map(|w| tinyasr::Word { start: w.start + offset, end: w.end + offset, ..w.clone() }).collect();
-                let speech = rt.lid.as_ref().and_then(|l| l.speech_ranges(&audio)).unwrap_or_default();
-                if !rt.fill(&audio, &mut words, &(from..audio.len()), now, &speech, &ours, &phrases).is_empty() {
+                if rt.fill(&audio, &mut words, &(from..audio.len()), now, &ear.ranges, &ours, &phrases) {
                     written.done.clear();
                     Written::append(&mut written.done, &words);
                 }
             }
-            (join(&before, written.done.trim()), lang, model)
+            join(&before, written.done.trim())
         }
     };
     if text.trim().is_empty() {
@@ -506,6 +541,15 @@ mod tests {
         assert_eq!(found(&[w(0.2, 4.9)]), []);
         // A pause is no hole.
         assert!(holes(&[w(0.0, 1.0), w(4.0, 5.0)], &(0..RATE * 5), &[(0, RATE), (RATE * 4, RATE * 5)]).is_empty());
+    }
+    #[test]
+    fn what_is_written_stays_unless_the_languages_changed() {
+        let s = RATE;
+        let written: [Run; 1] = [(0..3 * s, 0)];
+        assert!(same(&written, &[(0..3 * s + s / 2, 0), (3 * s + s / 2..9 * s, 1)]), "the cut moved a little");
+        assert!(!same(&written, &[(0..5 * s, 0), (5 * s..9 * s, 1)]));
+        assert!(!same(&written, &[(0..3 * s, 1), (3 * s..9 * s, 0)]));
+        assert!(!same(&written, &[]));
     }
     #[test]
     fn cuts_where_its_quiet() {

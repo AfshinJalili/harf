@@ -59,6 +59,20 @@ struct Layer {
     fc2: Linear,
 }
 
+/// Harf: what [`Model::more_speech`] has heard so far.
+pub struct Speech {
+    st: crate::VadState,
+    ranges: Vec<(usize, usize)>,
+    start: Option<usize>, // the stretch heard
+    quiet: Option<usize>, // where it went quiet
+    end: usize,
+}
+impl Default for Speech {
+    fn default() -> Self {
+        Speech { st: crate::VadState::new(), ranges: Vec::new(), start: None, quiet: None, end: 0 }
+    }
+}
+
 /// A loaded model. Immutable after loading, so one instance can serve concurrent `predict` calls.
 pub struct Model {
     n_mels: usize,
@@ -405,30 +419,35 @@ impl Model {
     /// `VAD_ON` for how): music, noise and silence are not speech. None without `set_vad`. ~1.3 ms per second of
     /// audio on a phone's big core, on the calling thread.
     pub fn speech_ranges(&self, audio: &[f32]) -> Option<Vec<(usize, usize)>> {
+        self.more_speech(&mut Speech::default(), audio)
+    }
+
+    /// Harf: [`Self::speech_ranges`] for audio that is still growing. Hears only what `known` hasn't heard yet;
+    /// `audio` starts with what it was given before.
+    pub fn more_speech(&self, known: &mut Speech, audio: &[f32]) -> Option<Vec<(usize, usize)>> {
         let vad = self.vad.as_ref()?;
         let chunk = crate::vad::CHUNK;
-        let mut st = crate::VadState::new();
-        let mut ranges: Vec<(usize, usize)> = Vec::new();
-        let (mut start, mut quiet) = (None::<usize>, None::<usize>); // the stretch heard; where it went quiet
-        let mut end = 0;
-        for at in (0..audio.len() / chunk).map(|i| i * chunk) {
-            let p = vad.chunk(&mut st, &audio[at..at + chunk]);
-            end = at + chunk;
-            match start {
-                None if p > VAD_ON => (start, quiet) = (Some(at), None),
+        let Speech { st, ranges, start, quiet, end } = known;
+        while *end + chunk <= audio.len() {
+            let at = *end;
+            let p = vad.chunk(st, &audio[at..at + chunk]);
+            *end = at + chunk;
+            match *start {
+                None if p > VAD_ON => (*start, *quiet) = (Some(at), None),
                 None => {}
-                Some(_) if p > VAD_OFF => quiet = None,
+                Some(_) if p > VAD_OFF => *quiet = None,
                 Some(s) => {
                     let q = *quiet.get_or_insert(at);
                     if at + chunk - q >= VAD_MIN_SILENCE {
                         if q - s >= VAD_MIN_SPEECH {
                             ranges.push((s, q));
                         }
-                        (start, quiet) = (None, None);
+                        (*start, *quiet) = (None, None);
                     }
                 }
             }
         }
+        let (mut ranges, start, quiet, end) = (ranges.clone(), *start, *quiet, *end);
         if let Some(s) = start {
             let e = quiet.unwrap_or(end);
             if e - s >= VAD_MIN_SPEECH {
