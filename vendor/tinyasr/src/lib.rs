@@ -241,6 +241,21 @@ impl Models {
         (t, l)
     }
 
+    /// Harf: how sure the recognizer is of what it hears in this short piece, in each of `langs` (mean token
+    /// log-probability of a greedy pass; None: it hears no words).
+    pub fn sureness(&self, x: &[f32], langs: &[&str]) -> Vec<Option<f32>> {
+        self.with_threads(|| {
+            langs
+                .iter()
+                .map(|c| {
+                    let l = self.asr.langs.iter().position(|k| k.code.eq_ignore_ascii_case(c))?;
+                    let t = self.asr.full(x, l, 1, false, None);
+                    (!t.is_empty()).then(|| t.iter().map(|k| k.logp).sum::<f32>() / t.len() as f32)
+                })
+                .collect()
+        })
+    }
+
     /// P(the speaker has finished) at the end of `turn` (the audio since the last sentence end, with the pause); None
     /// without the head or for a turn too short to decode.
     fn eou(&self, turn: &[f32], lang: usize) -> Option<f32> {

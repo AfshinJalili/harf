@@ -80,6 +80,15 @@ impl Runtime {
         // What it gives to languages nobody here speaks says nothing about the choice between ours.
         let odds: Vec<f32> = ours.iter().map(|l| of(l) + 1e-4).collect();
         let all: f32 = odds.iter().sum();
+        let odds: Vec<f32> = odds.into_iter().map(|o| o / all).collect();
+        if odds.iter().any(|o| *o > CLEAR) {
+            return Some(odds);
+        }
+        // The recognizer has a say too: in the wrong language it isn't sure of its words.
+        let whole = &speech[..speech.len() / FRAME * FRAME];
+        let sure = self.models.iter().flat_map(|m| m.asr.sureness(whole, &m.langs.iter().map(String::as_str).collect::<Vec<_>>()));
+        let odds: Vec<f32> = odds.iter().zip(sure).map(|(o, s)| o * (SAY * s.unwrap_or(NO_WORDS)).exp()).collect();
+        let all: f32 = odds.iter().sum();
         Some(odds.into_iter().map(|o| o / all).collect())
     }
 
@@ -89,14 +98,13 @@ impl Runtime {
         let mut windows: Vec<Window> = Vec::new();
         for (n, r) in ranges.iter().enumerate() {
             let (start, end) = *r;
-            let mut at = start;
-            loop {
-                let to = if end - at < WINDOW + WINDOW / 2 { end } else { at + WINDOW };
+            // Evenly spread, each half over the one before at the least.
+            let more = (end - start).saturating_sub(WINDOW);
+            let steps = more.div_ceil(WINDOW / 2);
+            for i in 0..=steps {
+                let at = start + more * i / steps.max(1);
+                let to = (at + WINDOW).min(end);
                 windows.push(Window { range: at..to, stretch: n, odds: self.hear(&audio[at..to])? });
-                if to == end {
-                    break;
-                }
-                at += WINDOW / 2;
             }
         }
         Some(windows)
@@ -116,7 +124,7 @@ impl Runtime {
                 Some((r, last)) if last == lang => r.end = w.range.end,
                 Some((r, _)) => {
                     // In the pause between the two, or else at the quietest moment around the change.
-                    let near = if w.range.start > r.end { r.end..w.range.start } else { let mid = w.range.start + WINDOW / 4; mid.saturating_sub(RATE * 7 / 10).max(r.start)..(mid + RATE * 7 / 10).min(w.range.end) };
+                    let near = if w.range.start > r.end { r.end..w.range.start } else { let mid = usize::midpoint(w.range.start, r.end); mid.saturating_sub(RATE * 7 / 10).max(r.start)..(mid + RATE * 7 / 10).min(w.range.end) };
                     let cut = quietest(audio, near);
                     r.end = cut;
                     runs.push((cut..w.range.end, *lang));
@@ -217,6 +225,15 @@ fn holes(words: &[tinyasr::Word], run: &Range<usize>, speech: &[(usize, usize)])
 /// How much speech the language detector hears at once. Shorter is less sure, longer blurs a
 /// change of language.
 const WINDOW: usize = RATE * 5 / 2;
+
+/// The recognizer's own frame: 40 ms.
+const FRAME: usize = RATE / 25;
+/// The language detector is this sure: no need to ask the recognizer.
+const CLEAR: f32 = 0.97;
+/// How much the recognizer's say counts, and what hearing no words at all counts as. Measured with
+/// `harf-bench` on recordings that change language.
+const SAY: f32 = 2.0;
+const NO_WORDS: f32 = -3.0;
 
 /// A piece of speech with how likely each language is.
 struct Window {

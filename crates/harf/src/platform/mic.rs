@@ -17,7 +17,6 @@ const CHUNK: usize = RATE / 50;
 /// An open microphone. Dropping it closes it.
 pub struct Mic {
     stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
 }
 
 /// What the microphone sends.
@@ -36,24 +35,15 @@ impl Mic {
     pub fn open(source: &str, to: impl Fn(Heard) + Send + 'static) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let (flag, source) = (stop.clone(), source.to_owned());
-        let thread = std::thread::Builder::new()
+        let _ = std::thread::Builder::new()
             .name("microphone".into())
             .spawn(move || {
                 if let Some(file) = std::env::var_os("HARF_AUDIO_FIXTURE") {
                     return fixture(std::path::Path::new(&file), &flag, &to);
                 }
                 record(&source, &flag, &to);
-            })
-            .ok();
-        Self { stop, thread }
-    }
-
-    /// Stops and waits for the last of the audio.
-    pub fn close(mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
-        }
+            });
+        Self { stop }
     }
 }
 impl Drop for Mic {

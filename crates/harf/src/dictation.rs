@@ -89,7 +89,6 @@ pub enum News {
     Pill(Pill),
     Level(f32),
     Words { text: String, tail: String },
-    Lang(String),
     FellBack,
     Doing(Doing),
     /// The history or the statistics changed.
@@ -376,8 +375,8 @@ impl Controller {
                 return;
             }
             news(match u {
+                Update::Lang(_) => return,
                 Update::Text { text, tail } => News::Words { text, tail },
-                Update::Lang(l) => News::Lang(l),
                 Update::Step(Step::Transcribing) => News::Pill(Pill::Transcribing),
                 Update::Step(Step::CleaningUp) => News::Pill(Pill::CleaningUp),
                 Update::FellBack => News::FellBack,

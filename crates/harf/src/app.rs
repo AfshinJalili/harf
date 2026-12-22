@@ -163,7 +163,6 @@ pub fn run(background: bool, page: Option<String>) {
                 }
                 pill.show(p);
             }
-            News::Lang(_) => {}
             News::FellBack => pill.fell_back(),
             News::Doing(d) => {
                 let mut l = last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

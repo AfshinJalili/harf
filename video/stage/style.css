@@ -1,0 +1,5 @@
+@font-face{font-family:Vazirmatn;src:url(../assets/Vazirmatn.ttf);font-weight:100 900}
+@font-face{font-family:Inter;src:url(../assets/InterVariable.ttf);font-weight:100 900}
+*{box-sizing:border-box;margin:0}
+body{font:18px/1.6 Inter,Vazirmatn,sans-serif;background:#fbfaf7;color:#1b2027;height:100vh;overflow:hidden}
+textarea,[contenteditable]{font:inherit;color:inherit;background:none;border:0;outline:0;resize:none;width:100%}

@@ -18,7 +18,7 @@ use rune_kit::{Kit, ScrollBar};
 
 use super::mark::{Bars, mark};
 use super::{Lang, icons, kit, pages};
-use crate::dictation::{Doing, Msg, Pill};
+use crate::dictation::{Doing, Msg};
 use crate::platform::mic::{self, Mic, Source};
 use crate::platform::shortcuts::{self, Shortcut};
 
@@ -119,7 +119,6 @@ pub struct Ui {
     pub page: Page,
     pub step: Step,
     pub l: Lang,
-    pub dark: bool,
 
     pub history: Arc<Vec<Entry>>,
     pub stats: Stats,
@@ -153,7 +152,6 @@ pub struct Ui {
     pub recorder_alone: Option<&'static str>,
 
     pub doing: Doing,
-    pub pill: Pill,
     pub trial: TextEdit,
     pub open: Option<&'static str>,
     pub checks: Option<Vec<crate::doctor::Check>>,
@@ -167,10 +165,10 @@ pub struct Ui {
 /// Empty state, for pictures and tests: nothing on this computer is read or changed.
 pub fn blank() -> Ui {
     Ui {
-        settings: Settings { set_up: true, ..Default::default() }, page: Page::Home, step: Step::Welcome, l: Lang::En, dark: true, history: Arc::default(), stats: Stats::default(),
+        settings: Settings { set_up: true, ..Default::default() }, page: Page::Home, step: Step::Welcome, l: Lang::En, history: Arc::default(), stats: Stats::default(),
         search: TextEdit::new(""), open_entry: None, sure_clear: false, words: Vec::new(), word: TextEdit::new(""), heard: TextEdit::new(""), word_error: None, has_key: false, key: TextEdit::new(""),
         key_check: KeyCheck::Idle, installed: Vec::new(), downloads: HashMap::new(), sources: Vec::new(), mic: None, meter: Bars::new(56.0), mic_heard: false, mic_trouble: false,
-        shortcuts: shortcuts::Status { how: shortcuts::How::Bound, ..Default::default() }, recorder: None, recorder_error: None, recorder_alone: None, doing: Doing::Idle, pill: Pill::Hidden,
+        shortcuts: shortcuts::Status { how: shortcuts::How::Bound, ..Default::default() }, recorder: None, recorder_error: None, recorder_alone: None, doing: Doing::Idle,
         trial: TextEdit::new(""), open: None, checks: None, toast: None, handle: None, ctl: None,
     }
 }

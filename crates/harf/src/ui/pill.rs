@@ -192,6 +192,8 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
         .border(1.0, rune::Color::WHITE.alpha(0.13))
         .shadow(6.0, 22.0, rune::Color::BLACK.alpha(0.38))
         .motion(rune::tok::motion::SNAPPY)
+        // New words come in while the pill is still growing.
+        .clip_fade_x_edges(16.0, 16.0)
         .child(lead);
     if let Some(b) = body {
         pill = pill.child(b);
