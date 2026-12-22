@@ -1,0 +1,20 @@
+# Maintainer: Afshin Jalili
+pkgname=harf-bin
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Voice dictation in any app, on your computer or through Gemini (ready-built)"
+arch=('x86_64')
+url="https://github.com/AfshinJalili/harf"
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glibc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayland' 'hicolor-icon-theme')
+optdepends=('vulkan-driver: draw with the GPU')
+provides=('harf')
+conflicts=('harf')
+source=("$url/releases/download/v$pkgver/harf-$pkgver-linux-x86_64.tar.gz")
+sha256sums=('SKIP') # updpkgsums fills this in once the release exists
+options=('!strip')
+
+package() {
+  mkdir -p "$pkgdir/usr"
+  cp -a "harf-$pkgver-linux-x86_64/." "$pkgdir/usr/"
+}

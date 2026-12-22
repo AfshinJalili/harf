@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.afshinjalili.harf</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Harf</name>
+  <summary>Voice dictation in any app</summary>
+  <summary xml:lang="fa">دیکته‌ی صوتی در هر برنامه</summary>
+  <developer id="io.github.afshinjalili"><name>Afshin Jalili</name></developer>
+  <description>
+    <p>Hold a key, talk, and let go. Harf writes what you said where your cursor is.</p>
+    <p>Speech is recognized on your own computer, without the internet, or by Google Gemini with your own API key. Harf hears which language you speak, also when you switch halfway through.</p>
+    <ul>
+      <li>75 languages on your computer, each in a download of about 35 MB</li>
+      <li>Words show up while you talk</li>
+      <li>A searchable history, so nothing you said gets lost</li>
+      <li>Your own list of names and terms, spelled the way you want</li>
+      <li>Persian and English interface</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">harf.desktop</launchable>
+  <provides><binary>harf</binary></provides>
+  <url type="homepage">https://github.com/AfshinJalili/harf</url>
+  <url type="bugtracker">https://github.com/AfshinJalili/harf/issues</url>
+  <categories><category>Utility</category><category>Accessibility</category></categories>
+  <screenshots>
+    <screenshot type="default"><image>https://raw.githubusercontent.com/AfshinJalili/harf/main/docs/images/home.png</image><caption>Harf's window</caption></screenshot>
+    <screenshot><image>https://raw.githubusercontent.com/AfshinJalili/harf/main/docs/images/history.png</image><caption>Every dictation, searchable</caption></screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="1.0.0" date="2026-12-22"/></releases>
+</component>

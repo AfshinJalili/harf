@@ -1,0 +1,16 @@
+set -l cmds toggle start stop cancel paste-last panel history words transcribe settings models key doctor status show quit version help
+complete -c harf -f
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a toggle -d "Start, or stop and write"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a "start stop cancel paste-last panel quit"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a history -d "List dictations"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a words -d "Words to spell exactly"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a transcribe -d "Write what's said in a recording"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a settings -d "Show or change settings"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a models -d "Speech models"
+complete -c harf -n "not __fish_seen_subcommand_from $cmds" -a "key doctor status show version help"
+complete -c harf -n "__fish_seen_subcommand_from history" -a "show copy paste retry delete clear"
+complete -c harf -n "__fish_seen_subcommand_from words" -a "add remove"
+complete -c harf -n "__fish_seen_subcommand_from models" -a "get remove"
+complete -c harf -n "__fish_seen_subcommand_from settings" -a "(harf settings 2>/dev/null | string split -f1 ' ')"
+complete -c harf -n "__fish_seen_subcommand_from show" -a "home history words speech text keys general about"
+complete -c harf -n "__fish_seen_subcommand_from transcribe" -F -a "--local --online --json"

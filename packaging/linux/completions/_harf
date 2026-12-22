@@ -1,0 +1,16 @@
+#compdef harf
+local -a cmds=(
+  'toggle:start, or stop and write' 'start:start recording' 'stop:stop and write' 'cancel:throw the recording away'
+  'paste-last:paste the last dictation again' 'panel:open or close the small panel' 'history:list dictations' 'words:words to spell exactly'
+  'transcribe:write what is said in a recording' 'settings:show or change settings' 'models:speech models' 'key:save a Gemini API key'
+  'doctor:check that everything works' 'status:what Harf is doing' 'show:open the window on a page' 'quit:stop Harf' 'version:show the version' 'help:show help'
+)
+if (( CURRENT == 2 )); then _describe command cmds; return; fi
+case $words[2] in
+  history) (( CURRENT == 3 )) && compadd show copy paste retry delete clear || compadd ${(f)"$(harf history 2>/dev/null | cut -d' ' -f1)"} ;;
+  words) (( CURRENT == 3 )) && compadd add remove ;;
+  models) (( CURRENT == 3 )) && compadd get remove ;;
+  settings) (( CURRENT == 3 )) && compadd ${(f)"$(harf settings 2>/dev/null | cut -d' ' -f1)"} ;;
+  show) compadd home history words speech text keys general about ;;
+  transcribe) compadd -- --local --online --json; _files -g '*.wav' ;;
+esac

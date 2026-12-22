@@ -12,7 +12,7 @@ repository = "https://github.com/AfshinJalili/harf"
 
 [workspace.dependencies]
 harf-core = { path = "crates/harf-core" }
-rune = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f", default-features = false }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "60d759920641effbc580b39a77be900006885b4f" }
 serde = { version = "1", features = ["derive"] }
@@ -26,7 +26,14 @@ debug = false
 [profile.dev.package.tinyasr]
 opt-level = 3
 
+# The interface is most of the code and never busy, so it's built small; what recognizes speech is
+# built fast.
 [profile.release]
-lto = "thin"
-codegen-units = 4
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
 strip = true
+[profile.release.package.tinyasr]
+opt-level = 3
+[profile.release.package.rustls]
+opt-level = 3

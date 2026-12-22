@@ -1,0 +1,33 @@
+# Maintainer: Afshin Jalili
+pkgname=harf
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Voice dictation in any app, on your computer or through Gemini"
+arch=('x86_64' 'aarch64')
+url="https://github.com/AfshinJalili/harf"
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glibc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayland' 'hicolor-icon-theme')
+makedepends=('cargo' 'clang' 'cmake' 'git')
+optdepends=('vulkan-driver: draw with the GPU')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP') # updpkgsums fills this in once the tag exists
+options=('!lto') # Cargo does its own
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p harf
+}
+check() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen -p harf-core
+}
+package() {
+  cd "$pkgname-$pkgver"
+  packaging/stage.sh target/release/harf "$pkgdir"
+}

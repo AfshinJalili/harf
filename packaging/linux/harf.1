@@ -1,0 +1,84 @@
+.TH HARF 1 "2026-12-22" "Harf 1.0.0"
+.SH NAME
+harf \- voice dictation in any app
+.SH SYNOPSIS
+.B harf
+.RI [ command ]
+.SH DESCRIPTION
+Hold a key, talk, and let go: Harf writes what you said where the cursor is. Speech is recognized
+on this computer or, if you choose so, by Google Gemini.
+.PP
+Without a command,
+.B harf
+opens the window of the running app and starts it if needed. The commands talk to the running app.
+.SH DICTATION
+.TP
+.B toggle
+Start recording, or stop and write.
+.TP
+.BR start ", " stop ", " cancel
+Start recording; stop and write; throw the recording away.
+.TP
+.B paste\-last
+Paste the last dictation again.
+.TP
+.B panel
+Open or close the small panel.
+.SH TEXT
+.TP
+.BR history " [" \fIsearch "]"
+List dictations. Also
+.BR "history show" ", " copy ", " paste ", " retry " and " delete
+with an id, and
+.BR "history clear" .
+.TP
+.BR words " [" add " \fIword\fR [= \fIheard as\fR] | " remove " \fIword\fR]"
+The words to spell exactly.
+.TP
+.BR transcribe " \fIfile.wav\fR [" \-\-local " | " \-\-online "] [" \-\-json "]"
+Write what is said in a recording.
+.SH SETUP
+.TP
+.BR settings " [\fIname\fR [\fIvalue\fR]]"
+Show or change settings.
+.TP
+.BR models " [" get " | " remove " \fIid\fR]"
+The speech models; download what is missing; delete one.
+.TP
+.B key
+Save a Gemini API key. It is asked for, so it stays out of the shell's history.
+.TP
+.B doctor
+Check that everything works.
+.TP
+.BR status " [" \-\-json "], " quit ", " version
+What Harf is doing; stop it; its version.
+.SH FILES
+.TP
+.I ~/.config/harf/
+Settings, the word list
+.RI ( words.txt ),
+the API key and, if you write one, your own cleanup instructions
+.RI ( prompt.txt ).
+.TP
+.I ~/.local/state/harf/
+The history, statistics and a log without any of your words in it.
+.TP
+.I ~/.local/share/harf/models/
+Speech models.
+.SH ENVIRONMENT
+.TP
+.B GEMINI_API_KEY
+Used instead of the saved key.
+.TP
+.BR HTTPS_PROXY ", " ALL_PROXY
+A proxy for Gemini and for model downloads (http:// or socks5://).
+.SH EXAMPLES
+Hold F9 to talk in Sway, without Harf's own shortcut:
+.PP
+.nf
+bindsym \-\-no\-repeat F9 exec harf start
+bindsym \-\-release F9 exec harf stop
+.fi
+.SH AUTHOR
+Afshin Jalili. Licensed under the GNU GPL, version 3 or later.

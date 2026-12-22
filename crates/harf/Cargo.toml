@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 harf-core.workspace = true
-rune = { workspace = true, features = ["keys-overlay", "tooling"] }
+rune = { workspace = true, features = ["a11y-tree", "aat", "accessibility", "autohint", "cpu-boot", "css-grid", "dbus", "desktop-shell", "embedded-fonts", "full-runtime", "headless", "icons", "json", "layer-effects", "partial-damage", "png", "retained-paint", "svg", "svg-raster", "text-edit", "text-full", "text-selection", "tooling", "tt-hinting", "uber-shaders", "virtual-list", "wayland-csd-frame", "wayland-csd-title", "wgsl-compiler"] }
 rune-dbus.workspace = true
 rune-kit = { workspace = true, default-features = false, features = ["shell-layout"] }
 serde.workspace = true

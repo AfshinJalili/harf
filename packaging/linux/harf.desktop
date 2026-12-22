@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Harf
+GenericName=Voice dictation
+GenericName[fa]=دیکته‌ی صوتی
+Comment=Speak in any app, and the words land where the cursor is
+Comment[fa]=در هر برنامه‌ای حرف بزن تا همان‌جا نوشته شود
+Exec=harf
+Icon=harf
+Terminal=false
+Categories=Utility;Accessibility;AudioVideo;Audio;
+Keywords=dictation;speech;voice;transcribe;whisper;gemini;typing;دیکته;گفتار;
+StartupNotify=true
+StartupWMClass=harf
+Actions=toggle;history;
+
+[Desktop Action toggle]
+Name=Start or stop dictating
+Name[fa]=شروع یا پایان دیکته
+Exec=harf toggle
+
+[Desktop Action history]
+Name=History
+Name[fa]=تاریخچه
+Exec=harf show history

@@ -102,11 +102,9 @@ impl Socket {
         stream.set_nodelay(true).ok();
         stream.set_read_timeout(Some(CONNECT)).ok();
         stream.set_write_timeout(Some(CONNECT)).ok();
-        // ring rather than aws-lc: it needs no C toolchain to build. ureq uses it too.
-        #[allow(deprecated)]
         let connector = tls.then(|| {
             let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-            let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
                 .with_safe_default_protocol_versions()
                 .map_err(|e| e.to_string())?
                 .with_root_certificates(roots)
