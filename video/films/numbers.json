@@ -1,35 +1,35 @@
 {
  "title": "Wrong words, in Persian speech",
- "note": "DRAFT",
+ "note": "100 recordings from Google's FLEURS test set, all on the same laptop. In English, Whisper large beats Harf's offline engine.",
  "most": 100,
  "rows": [
   {
    "name": "Harf with Gemini",
-   "wer": 6.3,
+   "wer": 6.9,
    "size": "online",
    "us": true
   },
   {
    "name": "Harf, offline",
-   "wer": 8.5,
+   "wer": 8.4,
    "size": "36 MB",
    "us": true
   },
   {
    "name": "Whisper large-v3-turbo",
-   "wer": 25.9,
+   "wer": 23.6,
    "size": "1.6 GB",
    "us": false
   },
   {
    "name": "Whisper small",
    "wer": 52.3,
-   "size": "484 MB",
+   "size": "464 MB",
    "us": false
   },
   {
    "name": "Whisper tiny",
-   "wer": 91.4,
+   "wer": 91.3,
    "size": "75 MB",
    "us": false
   }

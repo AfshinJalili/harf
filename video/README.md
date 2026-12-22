@@ -20,3 +20,5 @@ uv run --with numpy python demo.py demo <take> <voices> out/demo.mp4
 ```
 
 `<take>` is a folder with the recording and its log (`demo.mp4` and `demo.json`), `<voices>` a folder with each line twice: as spoken (`mail.wav`) and at 16 kHz as the app heard it (`mail16.wav`).
+
+`publish.sh` then takes them to `docs/video`, smaller and with posters.

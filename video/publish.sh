@@ -12,7 +12,7 @@ for f in ${*:-demo switch setup promo promo-vertical}; do
       ffmpeg -v error -y -i "out/demo.mp4" -t 25.2 -an -vf "fps=15,scale=960:-2:flags=lanczos" -c:v libwebp_anim -quality 62 -compression_level 6 -loop 0 "$to/demo.webp" ;;
     switch) poster switch 7.4 ;;
     setup) poster setup 12.8 ;;
-    promo) poster promo 13.9 ;;
+    promo) poster promo 36 ;;
   esac
 done
 ls -la "$to"

@@ -14,7 +14,7 @@ It runs on your own computer, and it's at home in Persian, English, and both in 
 
 [![Harf writing a message in English and Persian](docs/video/demo.webp)](docs/video/demo.mp4)
 
-<sub>The real app, working offline. [The full demo with sound](docs/video/demo.mp4) is 55 seconds.</sub>
+<sub>The real app, on its offline engine. [The full demo with sound](docs/video/demo.mp4) is a minute long.</sub>
 
 </div>
 
@@ -87,16 +87,25 @@ harf doctor                       # check the desktop, microphone, shortcut and 
 
 ## How good is it?
 
-BENCH
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-dark.svg">
+  <img src="docs/images/bench-light.svg" alt="Words written wrong, of every 100: in Persian, Harf 8.4, Harf with Gemini 6.9, Whisper large-v3-turbo 23.6. In mixed speech 9.5, 6.4 and 54.8. In English 9.6, 4.7 and 5.1.">
+</picture>
+
+260 recordings of people reading, the same for everyone. In Persian and in mixed speech Harf's 36 MB beat Whisper's 1.6 GB by a wide margin. **In English, Whisper small and large are better than Harf's local engine.** With Gemini, Harf leads everywhere.
+
+On a 2020 laptop, without the GPU, the text is there 0.6 to 0.8 seconds after you let go of the key, or in about a second when you changed language. Whisper small needs about 6 seconds, large-v3-turbo about 25.
+
+[bench/](bench) has the method, every transcript, and what these numbers don't say.
 
 ## Watch it
 
 | | |
 | --- | --- |
 | [![Demo](docs/video/demo-poster.jpg)](docs/video/demo.mp4) | [![Film](docs/video/promo-poster.jpg)](docs/video/promo.mp4) |
-| **[The demo](docs/video/demo.mp4)**, 1 min: a mail, a chat, a commit message, and the app itself | **[The film](docs/video/promo.mp4)**, 40 s, also [upright](docs/video/promo-vertical.mp4) |
+| **[The demo](docs/video/demo.mp4)**, 1 min: a mail, a chat, a commit message, and the app itself | **[The film](docs/video/promo.mp4)**, 38 s, also [upright](docs/video/promo-vertical.mp4) |
 | [![Setup](docs/video/setup-poster.jpg)](docs/video/setup.mp4) | [![Two languages](docs/video/switch-poster.jpg)](docs/video/switch.mp4) |
-| **[From nothing to the first dictation](docs/video/setup.mp4)**, 40 s | **[Two languages, one sentence](docs/video/switch.mp4)**, 10 s |
+| **[From nothing to the first dictation](docs/video/setup.mp4)**, 45 s | **[Two languages, one sentence](docs/video/switch.mp4)**, 13 s |
 
 The apps on screen are demo pages and the voice is synthetic. Harf itself is recorded as it is, in real time.
 

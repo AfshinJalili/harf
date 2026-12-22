@@ -4,7 +4,54 @@ Word error rate: of every 100 words spoken, how many come out wrong, missing or 
 
 ![Word error rates](../docs/images/bench-light.svg)
 
-TABLES
+### Persian
+
+| | Wrong words | Wrong letters | Recordings |
+| --- | ---: | ---: | ---: |
+| **Harf, on this computer** | 8.4 % | 2.9 % | 100 |
+| **Harf with Gemini**, cleanup off | 6.3 % | 2.4 % | 100 |
+| **Harf with Gemini** | 6.9 % | 2.8 % | 100 |
+| Whisper large-v3-turbo | 23.6 % | 8.1 % | 100 |
+| Whisper small | 52.3 % | 17.0 % | 100 |
+| Whisper tiny | 91.3 % | 41.3 % | 100 |
+
+### English
+
+| | Wrong words | Wrong letters | Recordings |
+| --- | ---: | ---: | ---: |
+| **Harf, on this computer** | 9.6 % | 4.6 % | 100 |
+| **Harf with Gemini**, cleanup off | 4.5 % | 2.3 % | 100 |
+| **Harf with Gemini** | 4.7 % | 2.4 % | 100 |
+| Whisper large-v3-turbo | 5.1 % | 2.4 % | 100 |
+| Whisper small | 6.9 % | 3.1 % | 100 |
+| Whisper tiny | 14.3 % | 6.3 % | 100 |
+
+### Changing language halfway
+
+| | Wrong words | Wrong letters | Recordings |
+| --- | ---: | ---: | ---: |
+| **Harf, on this computer** | 9.5 % | 4.3 % | 60 |
+| **Harf with Gemini**, cleanup off | 6.5 % | 3.1 % | 60 |
+| **Harf with Gemini** | 6.4 % | 3.0 % | 60 |
+| Whisper large-v3-turbo | 54.8 % | 47.4 % | 60 |
+| Whisper small | 67.0 % | 53.3 % | 60 |
+| Whisper tiny | 89.4 % | 71.0 % | 60 |
+
+### The same, the list Harf was tuned on
+
+| | Wrong words | Wrong letters | Recordings |
+| --- | ---: | ---: | ---: |
+| **Harf, on this computer** | 10.1 % | 5.0 % | 60 |
+| **Harf with Gemini**, cleanup off | 7.8 % | 4.0 % | 60 |
+| **Harf with Gemini** | 7.5 % | 3.7 % | 60 |
+
+### A sentence of the other language in between
+
+| | Wrong words | Wrong letters | Recordings |
+| --- | ---: | ---: | ---: |
+| **Harf, on this computer** | 7.2 % | 3.7 % | 40 |
+| **Harf with Gemini**, cleanup off | 12.8 % | 11.1 % | 40 |
+| **Harf with Gemini** | 12.9 % | 11.1 % | 40 |
 
 ## How this was measured
 
@@ -20,15 +67,27 @@ TABLES
 - These are read sentences, recorded well. Talking freely in a noisy room is harder for all of them.
 - Joined recordings change the speaker along with the language, and that may make the change easier to hear than when one person does it.
 - How Harf weighs two languages against each other was tuned on two of these lists. "Changing language halfway" is the list it had never seen, and that's the number we quote.
-- FLEURS is public. Any of these models may have seen it in training, and their makers don't say.
+- FLEURS is public, so any of these models may have seen it in training. tinyasr says it learned *mainly* from [YODAS](https://huggingface.co/datasets/espnet/yodas3). OpenAI and Google don't list their data.
 - Gemini's cleanup is there to make a dictation read well: it drops slips and repairs grammar. Against a word-by-word reference some of that counts as errors.
-- In English, WHISPEREN
+- In English, Whisper small and large make fewer mistakes than Harf's local model. If English is all you speak and you have a fast graphics card, Whisper is a good choice.
+- Whisper settles on one language for each stretch of speech. When the language changes inside it, half of what was said is lost or translated, which is what the third table shows.
 
 ## How fast is it?
 
 On a laptop from 2020 (AMD Ryzen 9 4900HS, no GPU used), from letting go of the key to the finished text:
 
-SPEED
+| | Persian | English |
+| --- | ---: | ---: |
+| **Harf, on this computer** | 0.8 s | 0.6 s |
+| **Harf with Gemini**, cleanup off | 0.7 s | 0.7 s |
+| **Harf with Gemini** | 2.5 s | 2.3 s |
+| Whisper tiny | 1.1 s | 0.7 s |
+| Whisper small | 6.3 s | 5.4 s |
+| Whisper large-v3-turbo | 25 s | 24 s |
+
+The middle one of 10 recordings each (Gemini: of 100), about 15 and 10 seconds long, with nothing else running. The local engines used 4 threads. Harf listens along while you talk, so there's little left to do at the end. Given a whole recording at once, it takes 1.3 and 0.7 seconds.
+
+The app starts and has its models loaded in 0.4 seconds, uses about 110 MB of memory with them, and no processor time while it waits.
 
 ## Do it yourself
 
