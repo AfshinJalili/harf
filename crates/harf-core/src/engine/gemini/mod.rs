@@ -7,12 +7,13 @@ mod live;
 pub mod prompt;
 mod socket;
 
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use super::{Error, Heard, Job, Live, OnUpdate, Step, Update};
+use super::{Cmd, Error, Heard, Job, Live, OnUpdate, Step, Update, local, vote};
 
 pub use cleanup::clean;
 
@@ -101,17 +102,29 @@ pub fn check_key(key: &str) -> Result<(), Error> {
     if code == 200 { Ok(()) } else { Err(problem(code, &body)) }
 }
 
-pub fn start(job: Job, on: OnUpdate) -> Live {
+/// `models`: with the accurate local models three hear every word, and two outvote one.
+pub fn start(models: &local::Cache, job: Job, on: OnUpdate) -> Live {
+    let models = models.clone();
     Live::spawn("online engine", move |rx| {
         let key = job.key.clone().ok_or(Error::NoKey)?;
+        let (rx, witnesses) = tee(rx, local::witnesses(&models, &job));
         let agent = agent(Duration::from_secs(10));
         if job.settings.cleanup {
             cleanup::warm_up(&agent, &key, &job.settings.cleanup_models);
         }
         let (pcm, live) = live::run(&rx, &job, &key, &on)?;
-        let raw = match live {
-            Ok(text) => text,
-            Err(e) => {
+        // They have been listening all the while, so they're done about now.
+        let others = witnesses.and_then(|w| w.recv_timeout(Duration::from_secs(4 + pcm.len() as u64 / 160_000)).ok()?.ok());
+        let raw = match (live, others) {
+            (Ok(text), Some(o)) => vote::vote(&text, &o.text, &o.raw),
+            (Ok(text), None) => text,
+            // It's as good as another try online, and it's here already.
+            (Err(e), Some(o)) if job.settings.fall_back && e.local_can_help() => {
+                crate::log!("live: {e}");
+                on(Update::FellBack);
+                return Ok(Heard { raw: String::new(), ..o });
+            }
+            (Err(e), _) => {
                 crate::log!("live: {e} ({:.1} s of audio, peak {})", pcm.len() as f32 / 16_000.0, crate::audio::peak(&pcm));
                 if matches!(e, Error::BadKey | Error::NoKey) || !crate::audio::audible(&pcm) {
                     return Err(e);
@@ -130,6 +143,25 @@ pub fn start(job: Job, on: OnUpdate) -> Live {
             None => Heard { text: raw, model, online: true, ..Default::default() },
         })
     })
+}
+
+/// Hands everything that comes in to `other` too, which answers on the second channel.
+fn tee(rx: Receiver<Cmd>, other: Option<Live>) -> (Receiver<Cmd>, Option<Receiver<Result<Heard, Error>>>) {
+    let Some(other) = other else { return (rx, None) };
+    let (tx, both) = channel();
+    let Live { tx: also, done } = other;
+    std::thread::spawn(move || {
+        for cmd in rx {
+            let _ = also.send(match &cmd {
+                Cmd::Audio(pcm) => Cmd::Audio(pcm.clone()),
+                Cmd::End => Cmd::End,
+            });
+            if tx.send(cmd).is_err() {
+                return;
+            }
+        }
+    });
+    (both, Some(done))
 }
 
 /// The whole recording in one request, transcribed and cleaned.
@@ -156,8 +188,8 @@ pub fn batch(agent: &ureq::Agent, job: &Job, key: &str, pcm: &[i16]) -> Result<H
 }
 
 /// A finished recording, as if it had just been spoken.
-pub fn file(job: &Job, pcm: &[i16], on: OnUpdate) -> Result<Heard, Error> {
-    let live = start(job.clone(), on);
+pub fn file(models: &local::Cache, job: &Job, pcm: &[i16], on: OnUpdate) -> Result<Heard, Error> {
+    let live = start(models, job.clone(), on);
     for chunk in pcm.chunks(1600) {
         live.push(chunk);
     }

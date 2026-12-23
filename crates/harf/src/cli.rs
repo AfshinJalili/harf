@@ -277,8 +277,9 @@ fn model_list(args: &[String]) -> i32 {
     let (dir, s) = (models::dir(), Settings::load());
     match args.first().map_or("", String::as_str) {
         "" => {
-            let needed: Vec<&str> = models::needed(&s.languages).iter().map(|m| m.id).collect();
-            for m in models::ALL.iter().chain([&models::VAD, &models::LID]) {
+            let accurate = models::accurate_for(&s.languages).filter(|_| s.accurate).unwrap_or_default();
+            let needed: Vec<&str> = models::needed(&s.languages).iter().chain(&accurate).map(|m| m.id).collect();
+            for m in models::ALL.iter().chain([&models::VAD, &models::LID]).chain(models::ACCURATE) {
                 let state = match (models::installed(&dir, m), needed.contains(&m.id)) {
                     (true, true) => "here",
                     (true, false) => "here, not needed",
@@ -286,11 +287,14 @@ fn model_list(args: &[String]) -> i32 {
                     _ => "",
                 };
                 let names: Vec<&str> = m.langs.iter().map(|l| lang::english(l)).collect();
-                println!("{:<20} {:>3} MB  {:<18} {}", m.id, m.size / 1_000_000, state, names.join(", "));
+                println!("{:<20} {:>4} MB  {:<18} {}", m.id, m.size / 1_000_000, state, names.join(", "));
             }
         }
         "get" => {
-            let missing = models::missing(&dir, &s.languages);
+            let mut missing = models::missing(&dir, &s.languages);
+            if s.accurate {
+                missing.extend(models::accurate_for(&s.languages).unwrap_or_default().into_iter().filter(|m| !models::installed(&dir, m)));
+            }
             if missing.is_empty() {
                 println!("Everything is here.");
             }
@@ -381,7 +385,7 @@ fn transcribe(args: &[String]) -> i32 {
     let r = match job.settings.mode {
         Mode::Local => local::file(&local::Cache::default(), &job, &pcm),
         Mode::Online if job.key.is_none() => Err(harf_core::engine::Error::NoKey),
-        Mode::Online => gemini::file(&job, &pcm, Arc::new(|_| {})),
+        Mode::Online => gemini::file(&local::Cache::default(), &job, &pcm, Arc::new(|_| {})),
     };
     match r {
         Ok(h) => {

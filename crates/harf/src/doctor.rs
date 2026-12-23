@@ -66,9 +66,16 @@ pub fn checks() -> Vec<Check> {
     add("shortcut", ("Shortcut", "کلید میان‌بر"), state, what);
 
     let missing = models::missing(&models::dir(), &s.languages);
-    let names: Vec<&str> = models::pick(&s.languages).iter().map(|(m, _)| m.id).collect();
+    let mut names: Vec<&str> = models::pick(&s.languages).iter().map(|(m, _)| m.id).collect();
+    let accurate = models::accurate_for(&s.languages).filter(|_| s.accurate && engine::big::possible()).unwrap_or_default();
+    let here = |m: &&models::Model| models::installed(&models::dir(), m);
+    names.extend(accurate.iter().copied().filter(here).map(|m| m.id));
     let (state, what) = if missing.is_empty() {
-        (State::Good, names.join(", "))
+        if accurate.iter().all(here) {
+            (State::Good, names.join(", "))
+        } else {
+            (State::Note, format!("{}. The accurate models aren't downloaded yet: harf models get", names.join(", ")))
+        }
     } else if s.mode == Mode::Local {
         (State::Bad, "Not downloaded yet: harf models get".into())
     } else {

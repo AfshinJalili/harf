@@ -23,7 +23,7 @@ def model(ident, file, langs):
     quoted = ", ".join(f'"{l}"' for l in langs)
     size = os.path.getsize(os.path.join(folder, gz))
     return (f'Model {{ id: "{ident}", file: "{file}", langs: &[{quoted}], size: {size}, '
-            f'mirrored: {str(there.get(gz) == sha[gz]).lower()}, sha256: "{sha[gz]}" }}')
+            f'mirrored: {str(there.get(gz) == sha[gz]).lower()}, sha256: "{sha[gz]}", url: "" }}')
 
 
 rows = "".join(f"    {model(i, i + '.tzf', i.split('-'))},\n" for i in ids)

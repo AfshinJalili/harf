@@ -19,6 +19,9 @@ pub const APP_ID: &str = "harf";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == harf_core::engine::big::COMMAND) {
+        return harf_core::engine::big::serve();
+    }
     // Rune's own flags draw the window without a desktop, for tests and pictures.
     if args.iter().any(|a| {
         matches!(

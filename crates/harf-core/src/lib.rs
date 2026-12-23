@@ -10,6 +10,7 @@ pub mod log;
 pub mod metrics;
 pub mod models;
 pub mod paths;
+pub mod persian;
 pub mod settings;
 pub mod stats;
 pub mod tidy;

@@ -4,7 +4,7 @@ import os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BENCH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "../target/release/harf-bench")
-NAMES = {"local": "**Harf, on this computer**", "gemini-raw": "**Harf with Gemini**, cleanup off", "gemini": "**Harf with Gemini**", "whisper-large-v3-turbo": "Whisper large-v3-turbo",
+NAMES = {"local": "**Harf, on this computer** (fast)", "accurate": "**Harf, on this computer** (accurate)", "gemini-raw": "**Harf with Gemini**, cleanup off", "gemini": "**Harf with Gemini**", "whisper-large-v3-turbo": "Whisper large-v3-turbo",
          "whisper-small": "Whisper small", "whisper-tiny": "Whisper tiny"}
 LISTS = {"fa": "Persian", "en": "English", "fresh": "Changing language halfway", "switch": "The same, the list Harf was tuned on", "inserted": "A sentence of the other language in between"}
 

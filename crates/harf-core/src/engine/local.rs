@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use tinyasr::{Event, Models, Options, Session, Transcription, lid};
 
+use super::big::{Big, Writer};
 use super::{Cmd, Error, Heard, Job, Live, OnUpdate, Step, Update, join};
 use crate::audio::{RATE, to_f32};
 use crate::models::{self, Model};
@@ -23,6 +24,7 @@ pub struct Runtime {
     /// Each with the languages it's used for.
     models: Vec<Loaded>,
     lid: Option<lid::Model>,
+    vad: tinyasr::Vad,
 }
 struct Loaded {
     id: &'static str,
@@ -64,7 +66,8 @@ impl Runtime {
                 Some(lid)
             })
             .flatten();
-        Ok(Self { models: out, lid })
+        let vad = tinyasr::Vad::from_onnx(&vad).map_err(|e| Error::Other(format!("{}: {e}", models::VAD.file)))?;
+        Ok(Self { models: out, lid, vad })
     }
 
     fn langs(&self) -> Vec<&str> {
@@ -102,9 +105,15 @@ impl Runtime {
         Some(odds.into_iter().map(|o| o / all).collect())
     }
 
+    /// Where someone talks in `audio`.
+    fn find_speech(&self, audio: &[f32], ear: &mut Ear) {
+        ear.ranges = lid::more_speech(&self.vad, &mut ear.speech, audio);
+    }
+
     /// The speech in short, overlapping pieces, each with how likely the languages are.
     fn windows(&self, audio: &[f32], ear: &mut Ear) -> Option<Vec<Window>> {
-        ear.ranges = self.lid.as_ref()?.more_speech(&mut ear.speech, audio)?;
+        self.lid.as_ref()?;
+        self.find_speech(audio, ear);
         let mut windows: Vec<Window> = Vec::new();
         for (stretch, (start, end)) in ear.ranges.iter().copied().enumerate() {
             let mut at = start;
@@ -247,7 +256,7 @@ impl Runtime {
 }
 
 /// A stretch in one language, with the language's place in `langs`.
-type Run = (Range<usize>, usize);
+pub(super) type Run = (Range<usize>, usize);
 
 /// What was found out about a recording so far, so that a look at more of it only hears what's new.
 #[derive(Default)]
@@ -338,7 +347,7 @@ fn settle(windows: &[Window]) -> Vec<usize> {
 }
 
 /// The middle of the quietest tenth of a second in `r`.
-fn quietest(audio: &[f32], r: Range<usize>) -> usize {
+pub(super) fn quietest(audio: &[f32], r: Range<usize>) -> usize {
     let hop = RATE / 50;
     let frames = r.len() / hop;
     if frames < 6 {
@@ -408,7 +417,7 @@ impl Written {
 
 /// Models stay loaded between dictations, so the next one starts at once.
 #[derive(Clone, Default)]
-pub struct Cache(Arc<Mutex<Option<(Vec<String>, Arc<Runtime>)>>>);
+pub struct Cache(Arc<Mutex<Option<(Vec<String>, Arc<Runtime>)>>>, Big);
 
 impl Cache {
     pub fn get(&self, languages: &[String]) -> Result<Arc<Runtime>, Error> {
@@ -427,18 +436,36 @@ impl Cache {
     /// Forgets the models, to free their memory or after one was deleted.
     pub fn clear(&self) {
         *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        self.1.clear();
+    }
+    /// What writes this dictation with the accurate models. None: they aren't wanted or aren't here.
+    fn writer(&self, rt: &Runtime, job: &Job) -> Option<Writer> {
+        let langs: Vec<String> = rt.langs().into_iter().map(str::to_owned).collect();
+        job.settings.accurate.then(|| Writer::new(&self.1, &langs)).flatten()
     }
 }
 
 pub fn start(cache: &Cache, job: Job, on: OnUpdate) -> Live {
+    begin(cache, job, on, false)
+}
+
+/// Listens along with the online engine: `text` is what the accurate models heard, `raw` what the
+/// small one did. None if they aren't wanted or aren't here.
+pub(super) fn witnesses(cache: &Cache, job: &Job) -> Option<Live> {
+    let langs = &job.settings.languages;
+    let useful = job.settings.accurate && langs.iter().any(|l| crate::lang::base(l) == "fa") && super::big::ready(langs);
+    (useful && missing(langs).is_empty()).then(|| begin(cache, job.clone(), Arc::new(|_| {}), true))
+}
+
+fn begin(cache: &Cache, job: Job, on: OnUpdate, both: bool) -> Live {
     let cache = cache.clone();
     Live::spawn("local engine", move |rx| {
         let rt = cache.get(&job.settings.languages)?;
-        run(&rt, &job, &rx, &on)
+        run(&rt, cache.writer(&rt, &job), &job, &rx, &on, both)
     })
 }
 
-fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Heard, Error> {
+fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate, both: bool) -> Result<Heard, Error> {
     let ours: Vec<String> = rt.langs().into_iter().map(str::to_owned).collect();
     if ours.is_empty() {
         return Err(Error::NoModel);
@@ -495,7 +522,11 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
         // Which language is it by now?
         if several && !end && audio.len() >= look_at {
             look_at = audio.len() + RATE;
-            if let Some(mut runs) = rt.runs(&audio, &mut ear)
+            let runs = rt.runs(&audio, &mut ear);
+            if let (Some(w), Some(runs)) = (&mut writer, &runs) {
+                w.hear(&audio, runs, &ear.ranges);
+            }
+            if let Some(mut runs) = runs
                 && let Some((last, lang)) = runs.pop()
                 && Some(lang) != current
                 && (last.len() >= RATE || runs.is_empty())
@@ -521,6 +552,13 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
                 changed = true;
             }
         }
+        if !several
+            && !end
+            && let Some(w) = &mut writer
+        {
+            rt.find_speech(&audio, &mut ear);
+            w.hear(&audio, &[(0..audio.len(), 0)], &ear.ranges);
+        }
         if changed && !end {
             on(written.update(&before));
         }
@@ -532,7 +570,7 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
     // The session's last pass, and next to it one more look at the languages of the whole. Most of the
     // work is done already if the language was right.
     let runs = std::thread::scope(|s| {
-        if wrong {
+        if wrong || writer.is_some() {
             return rt.runs(&audio, &mut ear);
         }
         let runs = several.then(|| s.spawn(|| rt.runs(&audio, &mut ear)));
@@ -540,6 +578,23 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
         runs.and_then(|r| r.join().ok().flatten())
     });
     let (lang, model) = runs.as_ref().map_or_else(|| rt.main(&[(0..audio.len(), current.unwrap_or(0))]), |r| rt.main(r));
+    if let Some(w) = writer {
+        // The accurate models invent words for silence.
+        rt.find_speech(&audio, &mut ear);
+        let nothing = ear.ranges.is_empty();
+        let whole = [(0..audio.len(), current.unwrap_or(0))];
+        let all = runs.as_deref().unwrap_or(&whole);
+        let (text, small) = std::thread::scope(|s| {
+            let small = (both && !nothing).then(|| s.spawn(|| rt.write_on(&audio, &before, &settled, all, &ear.ranges, job)));
+            let text = (!nothing).then(|| w.finish(&audio, all, &ear.ranges)).flatten().filter(|t| !t.is_empty());
+            (text, small.and_then(|s| s.join().ok()).unwrap_or_default())
+        });
+        if let Some(text) = text {
+            return Ok(Heard { text, raw: small, lang, model: "accurate".into(), ..Default::default() });
+        }
+        // What the small model has heard so far, to its end.
+        written.apply(session.finish(), &mut ignored);
+    }
     let text = match runs {
         Some(runs) if wrong || runs.len() != settled.len() + 1 || !same(&settled, &runs) || runs.last().map(|r| r.1) != current => {
             rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job)
@@ -567,7 +622,21 @@ fn run(rt: &Runtime, job: &Job, rx: &Receiver<Cmd>, on: &OnUpdate) -> Result<Hea
 /// Transcribes a recording in one go.
 pub fn file(cache: &Cache, job: &Job, pcm: &[i16]) -> Result<Heard, Error> {
     let rt = cache.get(&job.settings.languages)?;
-    let (text, lang, model) = rt.transcribe(&to_f32(pcm), job);
+    let audio = to_f32(pcm);
+    if let Some(w) = cache.writer(&rt, job) {
+        let mut ear = Ear::default();
+        let runs = rt.runs(&audio, &mut ear);
+        rt.find_speech(&audio, &mut ear);
+        if ear.ranges.is_empty() {
+            return Err(Error::Silence);
+        }
+        let runs = runs.unwrap_or_else(|| vec![(0..audio.len(), 0)]);
+        let lang = rt.main(&runs).0;
+        if let Some(text) = w.finish(&audio, &runs, &ear.ranges).filter(|t| !t.is_empty()) {
+            return Ok(Heard { text, lang, model: "accurate".into(), ..Default::default() });
+        }
+    }
+    let (text, lang, model) = rt.transcribe(&audio, job);
     if text.is_empty() {
         return Err(Error::Silence);
     }

@@ -5,7 +5,7 @@ import os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "docs", "images")
 BENCH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "../target/release/harf-bench")
-ENGINES = [("local", "Harf, on this computer", True), ("gemini", "Harf, with Gemini", True), ("whisper-large-v3-turbo", "Whisper large-v3-turbo", False),
+ENGINES = [("local", "Harf, fast (local)", True), ("accurate", "Harf, accurate (local)", True), ("gemini", "Harf, with Gemini", True), ("whisper-large-v3-turbo", "Whisper large-v3-turbo", False),
            ("whisper-small", "Whisper small", False), ("whisper-tiny", "Whisper tiny", False)]
 PANELS = [("fa", "Persian"), ("fresh", "Persian and English in one recording"), ("en", "English")]
 

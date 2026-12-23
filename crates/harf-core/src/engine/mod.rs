@@ -1,8 +1,10 @@
 //! What turns speech into text. An engine runs on its own thread: audio goes in while you talk,
 //! words come back as they settle, and `finish` gives the text.
 
+pub mod big;
 pub mod gemini;
 pub mod local;
+pub mod vote;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};

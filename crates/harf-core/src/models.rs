@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
-/// One file, gzipped at the source.
+/// One file, gzipped at the source unless it has a `url`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Model {
     pub id: &'static str,
@@ -20,15 +20,56 @@ pub struct Model {
     /// The mirror has the same bytes.
     pub mirrored: bool,
     pub sha256: &'static str,
+    /// Where it is, as it is. Empty: with tinyasr's.
+    pub url: &'static str,
 }
 
 include!("catalog.rs");
+
+/// Large models that make about half the mistakes, one for each language that has one. They write
+/// the text; those of `ALL` still show it while you talk.
+pub const ACCURATE: &[Model] = &[
+    Model {
+        id: "fa-accurate",
+        file: "cohere-transcribe-2.0-persian-Q5_K_M.gguf",
+        langs: &["fa"],
+        size: 1_660_023_264,
+        mirrored: false,
+        sha256: "7afe5a7e5f9faed6137c1a19fba574d69569a8e08648bb4599fb1dcdf335f2dd",
+        url: "https://github.com/AfshinJalili/harf/releases/download/models/cohere-transcribe-2.0-persian-Q5_K_M.gguf",
+    },
+    Model {
+        id: "en-accurate",
+        file: "cohere-transcribe-2.0-Q5_K_M.gguf",
+        langs: &["en"],
+        size: 1_660_023_168,
+        mirrored: false,
+        sha256: "dc4636fdfaee6f073eedc9f596277571b0d8ae978d5cb350aea1b68f9b1d6c72",
+        url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q5_K_M.gguf",
+    },
+];
+/// The accurate models for these languages. None if one of them has none: a dictation is written
+/// all in one way.
+pub fn accurate_for(languages: &[String]) -> Option<Vec<&'static Model>> {
+    let mut out: Vec<&Model> = Vec::new();
+    for l in languages {
+        let m = accurate(l)?;
+        if !out.contains(&m) {
+            out.push(m);
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+/// The accurate model for a language.
+pub fn accurate(lang: &str) -> Option<&'static Model> {
+    ACCURATE.iter().find(|m| m.langs.contains(&crate::lang::base(lang)))
+}
 
 pub fn dir() -> PathBuf {
     crate::paths::data().join("models")
 }
 pub fn find(id: &str) -> Option<&'static Model> {
-    ALL.iter().find(|m| m.id == id)
+    ALL.iter().chain(ACCURATE).find(|m| m.id == id)
 }
 /// Every language some model hears, by English name.
 pub fn languages() -> Vec<&'static str> {
@@ -128,7 +169,8 @@ pub fn download(dir: &Path, m: &Model, stop: &AtomicBool, mut progress: impl FnM
             std::thread::sleep(Duration::from_millis(400 << attempt.min(4)));
         }
         let base = if attempt % 2 == 1 && m.mirrored { MIRROR } else { HOME };
-        match fetch(&format!("{base}{}.gz", m.file), &part, m, stop, &mut progress) {
+        let url = if m.url.is_empty() { format!("{base}{}.gz", m.file) } else { m.url.into() };
+        match fetch(&url, &part, m, stop, &mut progress) {
             Ok(()) => {}
             Err(Trouble::Network(e)) => {
                 crate::log!("download {}: {e}", m.id);
@@ -145,6 +187,10 @@ pub fn download(dir: &Path, m: &Model, stop: &AtomicBool, mut progress: impl FnM
         }
         let new = dir.join(format!("{}.new", m.file));
         let unpack = || {
+            if !m.url.is_empty() {
+                std::fs::rename(&part, dir.join(m.file))?;
+                return std::fs::write(stamp(dir, m), m.sha256);
+            }
             let mut gz = flate2::read::GzDecoder::new(std::io::BufReader::new(std::fs::File::open(&part)?));
             let mut out = std::fs::File::create(&new)?;
             std::io::copy(&mut gz, &mut out)?;
@@ -235,6 +281,17 @@ mod tests {
     }
 
     #[test]
+    fn accurate_models_come_for_all_languages_or_none() {
+        let ids = |l: &[&str]| {
+            accurate_for(&l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>()).map(|v| v.iter().map(|m| m.id).collect::<Vec<_>>())
+        };
+        assert_eq!(ids(&["fa", "en-US"]), Some(vec!["fa-accurate", "en-accurate"]));
+        assert_eq!(ids(&["en", "en-GB"]), Some(vec!["en-accurate"]));
+        assert_eq!(ids(&["fa", "tg"]), None);
+        assert_eq!(ids(&[]), None);
+    }
+
+    #[test]
     fn the_catalog_is_sound() {
         for m in ALL.iter().chain([&VAD, &LID]) {
             assert_eq!(m.sha256.len(), 64, "{}", m.id);
@@ -242,5 +299,8 @@ mod tests {
             assert!(m.langs.iter().all(|l| crate::lang::known(l)), "{:?}", m.langs);
         }
         assert!(languages().len() > 60);
+        for m in ACCURATE {
+            assert!(m.sha256.len() == 64 && m.url.starts_with("https://") && m.url.ends_with(".gguf"), "{}", m.id);
+        }
     }
 }

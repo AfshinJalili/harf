@@ -11,6 +11,7 @@ repository.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tinyasr = { path = "../../vendor/tinyasr" }
+transcribe-cpp = { version = "0.6", default-features = false, features = ["vulkan"] }
 flate2 = "1"
 sha2 = "0.10"
 base64 = "0.22"

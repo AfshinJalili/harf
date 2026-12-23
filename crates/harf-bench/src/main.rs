@@ -49,12 +49,12 @@ fn run(engine: &str, job: &Job, cache: &local::Cache, pcm: &[i16]) -> (Result<He
         (r, end.elapsed())
     };
     match engine {
-        "local" => live(local::start(cache, job.clone(), quiet), true),
-        "local-file" => {
+        "local" | "accurate" => live(local::start(cache, job.clone(), quiet), true),
+        "local-file" | "accurate-file" => {
             let t = Instant::now();
             (local::file(cache, job, pcm), t.elapsed())
         }
-        "gemini" | "gemini-raw" => live(gemini::start(job.clone(), quiet), true),
+        "gemini" | "gemini-raw" | "gemini-accurate" | "gemini-raw-accurate" => live(gemini::start(cache, job.clone(), quiet), true),
         "gemini-batch" => {
             let t = Instant::now();
             let agent = gemini::agent(Duration::from_secs(30));
@@ -68,10 +68,19 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map(String::as_str);
     match arg(0) {
+        Some(harf_core::engine::big::COMMAND) => harf_core::engine::big::serve(),
         Some("run") => {
             let (list, engine, out) = (arg(1).expect("clips.tsv"), arg(2).expect("engine"), arg(3).expect("out.jsonl"));
-            let mut settings = Settings { cleanup: engine != "gemini-raw", window_context: false, ..Default::default() };
+            let mut settings = Settings { cleanup: !engine.starts_with("gemini-raw"), window_context: false, ..Default::default() };
+            settings.accurate = engine.contains("accurate");
             settings.languages = arg(4).unwrap_or("en,fa").split(',').map(str::to_owned).collect();
+            // Another model than the app's own, to compare them.
+            if let Ok(model) = std::env::var("BENCH_TRANSCRIBE_MODEL") {
+                settings.transcribe_model = model;
+            }
+            if let Ok(model) = std::env::var("BENCH_CLEANUP_MODEL") {
+                settings.cleanup_models = vec![model];
+            }
             let job = Job { settings, key: harf_core::settings::api_key(), ..Default::default() };
             let limit = arg(5).and_then(|n| n.parse().ok()).unwrap_or(usize::MAX);
             // Goes on where it stopped.
@@ -84,7 +93,12 @@ fn main() {
             let mut file = std::fs::OpenOptions::new().create(true).append(true).open(out).expect("out.jsonl");
             let cache = local::Cache::default();
             let todo: Vec<Clip> = clips(list).into_iter().take(limit).filter(|c| !done.contains(&c.id)).collect();
-            let streams = if engine.starts_with("local") { 1 } else { 4 };
+            // A live session sends 45 kB a second: on a slow line run them one by one.
+            let streams = std::env::var("BENCH_STREAMS").ok().and_then(|n| n.parse().ok()).unwrap_or(if engine.starts_with("gemini") {
+                4
+            } else {
+                1
+            });
             if engine == "local" {
                 let _ = cache.get(&job.settings.languages);
             }
@@ -98,6 +112,8 @@ fn main() {
                             let Some(c) = next.lock().unwrap().next() else { return };
                             let pcm = harf_core::audio::read_wav(&std::fs::read(&c.wav).expect("the WAV")).expect("a WAV");
                             let (r, took) = run(engine, job, cache, &pcm);
+                            // As the app writes it.
+                            let r = r.map(|h| Heard { text: harf_core::tidy::tidy(&h.text, &job.settings, &job.words, h.cleaned), ..h });
                             let secs = pcm.len() as f64 / 16_000.0;
                             let row = match r {
                                 Ok(h) => json!({"id": c.id, "text": h.text, "raw": h.raw, "lang": h.lang, "ms": took.as_millis() as u64, "secs": secs}),
@@ -115,6 +131,48 @@ fn main() {
                     }
                 }
             });
+        }
+        // What Harf makes of another engine's Persian.
+        Some("persian") => {
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                let mut row: Value = serde_json::from_str(&line).expect("a row of JSON");
+                row["text"] = harf_core::persian::written(row["text"].as_str().unwrap_or_default()).into();
+                println!("{row}");
+            }
+        }
+        // Only the online cleanup, over texts from standard input.
+        Some("clean") => {
+            let settings = Settings { window_context: false, languages: vec!["fa".into(), "en".into()], ..Default::default() };
+            let job = Job { settings, key: harf_core::settings::api_key(), ..Default::default() };
+            let agent = gemini::agent(Duration::from_secs(10));
+            for line in std::io::stdin().lines().map_while(Result::ok) {
+                let mut row: Value = serde_json::from_str(&line).expect("a row of JSON");
+                let raw = row["text"].as_str().unwrap_or_default().to_owned();
+                let t = Instant::now();
+                match gemini::clean(&agent, &job, job.key.as_deref().unwrap_or_default(), &raw) {
+                    Some(text) => row["text"] = harf_core::tidy::tidy(&text, &job.settings, &[], true).into(),
+                    None => row["not_cleaned"] = true.into(),
+                }
+                row["ms"] = (t.elapsed().as_millis() as u64).into();
+                // The free tier takes some fifteen a minute.
+                std::thread::sleep(Duration::from_millis(4500).saturating_sub(t.elapsed()));
+                println!("{row}");
+            }
+        }
+        // Three results put to the vote: the first one counts where nobody agrees.
+        Some("vote") => {
+            let read = |i: usize| -> Vec<Value> {
+                let file = std::fs::read_to_string(arg(i).expect("three results")).expect("a file");
+                file.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+            };
+            let (second, third) = (read(2), read(3));
+            for mut row in read(1) {
+                let of = |all: &[Value]| all.iter().find(|r| r["id"] == row["id"]).and_then(|r| r["text"].as_str().map(str::to_owned));
+                if let (Some(b), Some(c), Some(a)) = (of(&second), of(&third), row["text"].as_str()) {
+                    row["text"] = harf_core::engine::vote::vote(a, &b, &c).into();
+                }
+                println!("{row}");
+            }
         }
         Some("score") => {
             let clips: HashMap<String, Clip> = clips(arg(1).expect("clips.tsv")).into_iter().map(|c| (c.id.clone(), c)).collect();

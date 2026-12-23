@@ -150,6 +150,8 @@ settings! {
     /// The main switch: off, the dictation key does nothing.
     enabled: bool = true;
     mode: Mode = Mode::Local;
+    /// Local: large models write the text, for the languages that have one. They're a big download.
+    accurate: bool = false;
     /// When Online can't be reached, use the local model instead.
     fall_back: bool = true;
     /// The languages spoken, as BCP 47 codes.
@@ -201,7 +203,7 @@ settings! {
     /// Keeps the recording of every dictation, not only of failed ones.
     keep_audio: bool = false;
     apps: Vec<AppRule> = Vec::new();
-    transcribe_model: String = "gemini-3.5-transcribe-live".into();
+    transcribe_model: String = "gemini-transcribe-live-1".into();
     cleanup_models: Vec<String> = vec!["gemini-3.5-flash-lite".into(), "gemini-3.1-flash-lite".into()];
     /// Whether the first-run setup is behind us.
     set_up: bool = false;
@@ -216,10 +218,14 @@ impl Settings {
     pub fn load() -> Self {
         let path = path();
         let Ok(text) = std::fs::read_to_string(&path) else { return Self::default() };
-        let (settings, bad) = match serde_json::from_str(&text) {
+        let (mut settings, bad) = match serde_json::from_str(&text) {
             Ok(v) => Self::from_json(v),
             Err(_) => (Self::default(), vec!["file".into()]),
         };
+        // The model before this one, which nobody chose: it was written down as the default.
+        if settings.transcribe_model == "gemini-3.5-transcribe-live" {
+            settings.transcribe_model = Self::default().transcribe_model;
+        }
         if !bad.is_empty() {
             let keep = path.with_extension("json.unreadable");
             let _ = std::fs::write(&keep, text);

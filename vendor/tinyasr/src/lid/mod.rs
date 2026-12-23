@@ -423,7 +423,14 @@ impl Model {
     /// Harf: [`Self::speech_ranges`] for audio that is still growing. Hears only what `known` hasn't heard yet;
     /// `audio` starts with what it was given before.
     pub fn more_speech(&self, known: &mut Speech, audio: &[f32]) -> Option<Vec<(usize, usize)>> {
-        let vad = self.vad.as_ref()?;
+        Some(more_speech(self.vad.as_ref()?, known, audio))
+    }
+}
+
+/// Harf: where someone talks in audio that is still growing. Hears only what `known` hasn't heard yet; `audio`
+/// starts with what it was given before.
+pub fn more_speech(vad: &crate::Vad, known: &mut Speech, audio: &[f32]) -> Vec<(usize, usize)> {
+    {
         let chunk = crate::vad::CHUNK;
         let Speech { st, ranges, start, quiet, end } = known;
         while *end + chunk <= audio.len() {
@@ -461,9 +468,11 @@ impl Model {
                 _ => out.push((s, e)),
             }
         }
-        Some(out)
+        out
     }
+}
 
+impl Model {
     /// Only the speech in mono 16 kHz audio (`speech_ranges`, end to end): what to hand to `predict`, which then hears
     /// a language and not the music or the silence around it. None without `set_vad`.
     pub fn speech(&self, audio: &[f32]) -> Option<Vec<f32>> {

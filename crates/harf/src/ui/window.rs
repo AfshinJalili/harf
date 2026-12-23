@@ -424,11 +424,28 @@ impl Ui {
 
     pub fn look_for_models(&mut self) {
         let dir = models::dir();
-        self.installed =
-            models::ALL.iter().chain([&models::VAD, &models::LID]).filter(|m| models::installed(&dir, m)).map(|m| m.id).collect();
+        self.installed = models::ALL
+            .iter()
+            .chain([&models::VAD, &models::LID])
+            .chain(models::ACCURATE)
+            .filter(|m| models::installed(&dir, m))
+            .map(|m| m.id)
+            .collect();
     }
     pub fn missing(&self) -> Vec<&'static Model> {
         models::needed(&self.settings.languages).into_iter().filter(|m| !self.installed.contains(&m.id)).collect()
+    }
+    /// The accurate models for these languages, if there are any and this computer can run them.
+    pub fn accurate(&self) -> Option<Vec<&'static Model>> {
+        harf_core::engine::big::possible().then(|| models::accurate_for(&self.settings.languages)).flatten()
+    }
+    /// What to download next: what's needed, then what's wanted.
+    pub fn wanted(&self) -> Vec<&'static Model> {
+        let missing = self.missing();
+        if !missing.is_empty() || !self.settings.accurate {
+            return missing;
+        }
+        self.accurate().unwrap_or_default().into_iter().filter(|m| !self.installed.contains(&m.id)).collect()
     }
     /// Whether the chosen engine can work.
     pub fn ready(&self) -> bool {
@@ -439,15 +456,15 @@ impl Ui {
     }
     /// Bytes here and bytes wanted, of what's missing.
     pub fn progress(&self) -> (u64, u64) {
-        self.missing().iter().fold((0, 0), |(a, b), m| (a + self.downloads.get(m.id).map_or(0, |d| d.bytes), b + m.size))
+        self.wanted().iter().fold((0, 0), |(a, b), m| (a + self.downloads.get(m.id).map_or(0, |d| d.bytes), b + m.size))
     }
     pub fn downloading(&self) -> bool {
-        self.missing().iter().any(|m| self.downloads.get(m.id).is_some_and(|d| d.trouble.is_none()))
+        self.wanted().iter().any(|m| self.downloads.get(m.id).is_some_and(|d| d.trouble.is_none()))
     }
     pub fn download(&mut self) {
         let Some(handle) = self.handle.clone() else { return };
         let todo: Vec<&'static Model> =
-            self.missing().into_iter().filter(|m| self.downloads.get(m.id).is_none_or(|d| d.trouble.is_some())).collect();
+            self.wanted().into_iter().filter(|m| self.downloads.get(m.id).is_none_or(|d| d.trouble.is_some())).collect();
         let stop = Arc::new(AtomicBool::new(false));
         for m in &todo {
             self.downloads.insert(m.id, Download { bytes: 0, trouble: None, stop: stop.clone() });
@@ -481,7 +498,7 @@ impl Ui {
                         }
                     }
                     // Have it loaded by the time the key is pressed.
-                    if s.missing().is_empty()
+                    if s.wanted().is_empty()
                         && let Some(ctl) = &s.ctl
                     {
                         let _ = ctl.send(Msg::Settings(s.settings.clone()));

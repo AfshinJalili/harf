@@ -21,8 +21,8 @@ It runs on your own computer, and it's at home in Persian, English, and both in 
 ## What it does
 
 - **Writes in any app.** Mail, chat, editor, terminal. Your clipboard is put back afterwards.
-- **Works without the internet.** Speech is recognized on your computer by [tinyasr](https://github.com/dkaraush/tinyasr), the recognizer Telegram uses on phones. 73 languages, about 30 to 45 MB each.
-- **Or uses Gemini.** With your own API key: live transcription, then a cleanup that fixes slips and gets names right. If Gemini can't be reached, the local engine takes over.
+- **Works without the internet.** Speech is recognized on your computer by [tinyasr](https://github.com/dkaraush/tinyasr) (73 languages, 30 to 45 MB each). For Persian and English, you can also turn on optional **accurate models** (1.66 GB each, Vulkan GPU or CPU) that roughly cut offline errors in half.
+- **Or uses Gemini.** With your own API key: live transcription paired with the local recognizer, then a cleanup pass that fixes slips and gets names right. If Gemini can't be reached, the local engine takes over.
 - **Follows you from one language to another.** Say half the sentence in English and half in Persian. Harf hears the change and writes each in its own script.
 - **Shows the words while you talk,** in a small pill that never takes the focus.
 - **Keeps what you said.** A searchable history, on your computer only. If something fails, the recording is kept and you can try again.
@@ -47,9 +47,9 @@ It runs on your own computer, and it's at home in Persian, English, and both in 
 | --- | --- |
 | **Any distribution** | `curl -fsSL https://github.com/AfshinJalili/harf/releases/latest/download/install.sh \| sh` |
 | **Arch, Omarchy** | the line above, or as a package: `git clone https://github.com/AfshinJalili/harf && cd harf/packaging/aur-bin && makepkg -si` |
-| **Debian 12, Ubuntu 22.04 and newer** | [`harf_1.0.0_amd64.deb`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo apt install ./harf_1.0.0_amd64.deb` |
-| **Fedora, openSUSE** | [`harf-1.0.0-1.x86_64.rpm`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo dnf install ./harf-1.0.0-1.x86_64.rpm` |
-| **Without installing** | [`Harf-1.0.0-x86_64.AppImage`](https://github.com/AfshinJalili/harf/releases/latest) |
+| **Debian 12, Ubuntu 22.04 and newer** | [`harf_0.2.0_amd64.deb`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo apt install ./harf_0.2.0_amd64.deb` |
+| **Fedora, openSUSE** | [`harf-0.2.0-1.x86_64.rpm`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo dnf install ./harf-0.2.0-1.x86_64.rpm` |
+| **Without installing** | [`Harf-0.2.0-x86_64.AppImage`](https://github.com/AfshinJalili/harf/releases/latest) |
 | **ARM** | the first line works there too, and [each package](https://github.com/AfshinJalili/harf/releases/latest) has an ARM one |
 
 Then start **Harf** from your launcher. Five short steps later you're dictating.
@@ -90,10 +90,10 @@ harf doctor                       # check the desktop, microphone, shortcut and 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/bench-dark.svg">
-  <img src="docs/images/bench-light.svg" alt="Words written wrong, of every 100: in Persian, Harf 8.4, Harf with Gemini 6.9, Whisper large-v3-turbo 23.6. In mixed speech 9.5, 6.4 and 54.8. In English 9.6, 4.7 and 5.1.">
+  <img src="docs/images/bench-light.svg" alt="Words written wrong, of every 100: in Persian, Harf fast 8.4, Harf accurate 6.1, Harf with Gemini 5.8, Whisper large-v3-turbo 23.6. In mixed speech 9.5, 5.7, 4.9 and 54.8. In English 9.6, 4.5, 4.2 and 5.1.">
 </picture>
 
-260 recordings of people reading, the same for everyone. In Persian and in mixed speech Harf's 36 MB beat Whisper's 1.6 GB by a wide margin. **In English, Whisper small and large are better than Harf's local engine.** With Gemini, Harf leads everywhere.
+260 recordings of people reading, the same for everyone. Even Harf's 36 MB fast engine beats Whisper's 1.6 GB by a wide margin in Persian and mixed speech. Turn on Harf's optional **accurate local models** and it leads Whisper large-v3-turbo in English too (4.5% vs 5.1%), still fully offline. With Gemini, Harf leads everywhere.
 
 On a 2020 laptop, without the GPU, the text is there 0.6 to 0.8 seconds after you let go of the key, or in about a second when you changed language. Whisper small needs about 6 seconds, large-v3-turbo about 25.
 
@@ -120,7 +120,7 @@ The apps on screen are demo pages and the voice is synthetic. Harf itself is rec
 ## Build it
 
 ```sh
-sudo pacman -S rust clang cmake libpulse     # or your distribution's names for them
+sudo pacman -S rust clang cmake libpulse shaderc spirv-headers vulkan-headers vulkan-icd-loader     # or your distribution's names for them
 git clone https://github.com/AfshinJalili/harf && cd harf
 cargo run --release -p harf
 ```

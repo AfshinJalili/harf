@@ -47,7 +47,7 @@ Version: $version
 Architecture: $deb
 Maintainer: Afshin Jalili <AfshinJalili@users.noreply.github.com>
 Installed-Size: $(du -sk "$work/root" | cut -f1)
-Depends: libc6 (>= 2.35), libgcc-s1, libpulse0, libwayland-client0, libxkbcommon0, libvulkan1
+Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6 (>= 12), libpulse0, libwayland-client0, libxkbcommon0, libvulkan1
 Recommends: mesa-vulkan-drivers
 Section: sound
 Priority: optional
@@ -71,7 +71,7 @@ URL: https://github.com/AfshinJalili/harf
 AutoReqProv: no
 # By library, not by package: Fedora and openSUSE name their packages differently.
 Requires: libc.so.6(GLIBC_2.35)(64bit), libgcc_s.so.1()(64bit), libpulse.so.0()(64bit), libpulse-simple.so.0()(64bit)
-Requires: libwayland-client.so.0()(64bit), libxkbcommon.so.0()(64bit), libvulkan.so.1()(64bit)
+Requires: libstdc++.so.6()(64bit), libwayland-client.so.0()(64bit), libxkbcommon.so.0()(64bit), libvulkan.so.1()(64bit)
 Recommends: mesa-vulkan-drivers
 %global __os_install_post %{nil}
 %global debug_package %{nil}

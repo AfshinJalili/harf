@@ -441,7 +441,8 @@ impl Controller {
                 Update::FellBack => News::FellBack,
             });
         });
-        let live = if online { gemini::start(job.clone(), on) } else { local::start(&self.parts.models, job.clone(), on) };
+        let live =
+            if online { gemini::start(&self.parts.models, job.clone(), on) } else { local::start(&self.parts.models, job.clone(), on) };
         if let Some(step) = job.settings.mic_boost {
             std::thread::spawn(move || mic::cap_boost(step));
         }
@@ -609,7 +610,7 @@ impl Controller {
             let t = Instant::now();
             let quiet: OnUpdate = Arc::new(|_| {});
             let result = if job.settings.mode == Mode::Online && job.key.is_some() {
-                gemini::file(&job, &pcm, quiet).or_else(|e| fall_back(&parts, &job, &pcm, e))
+                gemini::file(&parts.models, &job, &pcm, quiet).or_else(|e| fall_back(&parts, &job, &pcm, e))
             } else {
                 local::file(&parts.models, &job, &pcm)
             };

@@ -13,6 +13,7 @@ pub fn view(s: &Ui, k: &Kit, layer: &mut Vec<El>) -> El {
     let l = s.l;
     let mut parts = vec![engines(s, k), languages(s, k, layer)];
     if s.settings.mode == Mode::Local {
+        parts.extend(accurate(s, k));
         parts.push(files(s, k));
     } else {
         parts.push(key(s, k));
@@ -192,10 +193,34 @@ fn mb(bytes: u64) -> String {
     format!("{:.0}", bytes as f64 / 1e6)
 }
 
+/// Fewer mistakes for more gigabytes.
+fn accurate(s: &Ui, k: &Kit) -> Option<El> {
+    let l = s.l;
+    let models = s.accurate()?;
+    let gb = format!("{:.1}", models.iter().map(|m| m.size).sum::<u64>() as f64 / 1e9);
+    Some(group(
+        k,
+        "accurate",
+        None,
+        vec![toggle(
+            k,
+            "on",
+            l.t("Accurate models", "مدل‌های دقیق"),
+            &l.with(
+                "About half the mistakes, and still on this computer. {} GB, best with a graphics card.",
+                "خطای تقریباً نصف، باز هم روی همین کامپیوتر. {} گیگابایت، بهتر است کارت گرافیک داشته باشی.",
+                gb,
+            ),
+            s.settings.accurate,
+            |s| s.change(|x| x.accurate = !x.accurate),
+        )],
+    ))
+}
+
 /// The speech models these languages need, and getting them. Setup shows this too.
 pub fn files(s: &Ui, k: &Kit) -> El {
     let l = s.l;
-    let missing = s.missing();
+    let missing = s.wanted();
     if !missing.is_empty() {
         let (have, all) = s.progress();
         let trouble = missing.iter().find_map(|m| s.downloads.get(m.id).and_then(|d| d.trouble.clone()));
@@ -215,6 +240,11 @@ pub fn files(s: &Ui, k: &Kit) -> El {
                 mb(all),
             )
         };
+        let title = if s.missing().is_empty() {
+            l.t("Accurate models", "مدل‌های دقیق")
+        } else {
+            l.t("Speech model", "مدل گفتار")
+        };
         let act = if busy {
             button(k, "stop", l.t("Stop", "توقف"), ButtonVariant::Ghost, |s, _| s.stop_download())
         } else {
@@ -227,7 +257,7 @@ pub fn files(s: &Ui, k: &Kit) -> El {
                 |s, _| s.download(),
             )
         };
-        let mut c = card(k).key("files").child(setting(k, "model", l.t("Speech model", "مدل گفتار"), &about, act));
+        let mut c = card(k).key("files").child(setting(k, "model", title, &about, act));
         if busy {
             c = c.child(
                 el().key("bar").px(16.0).pb(16.0).child(
@@ -259,7 +289,12 @@ pub fn files(s: &Ui, k: &Kit) -> El {
     });
     let mut parts = vec![group(k, "models", Some(l.t("Speech model", "مدل گفتار")), rows.collect())];
     let needed: Vec<&str> = models::needed(&s.settings.languages).iter().map(|m| m.id).collect();
-    let spare: Vec<&models::Model> = models::ALL.iter().filter(|m| s.installed.contains(&m.id) && !needed.contains(&m.id)).collect();
+    let accurate = s.accurate().filter(|_| s.settings.accurate).unwrap_or_default();
+    let spare: Vec<&models::Model> = models::ALL
+        .iter()
+        .chain(models::ACCURATE)
+        .filter(|m| s.installed.contains(&m.id) && !needed.contains(&m.id) && !accurate.contains(m))
+        .collect();
     if !spare.is_empty() {
         let rows = spare.into_iter().map(|m| {
             let names: Vec<String> = m.langs.iter().map(|c| l.name_of(c)).collect();
