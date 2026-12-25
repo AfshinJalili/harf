@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+.idea/
+local.properties
+build/
+app/build/
+app/.cxx/
+buildSrc/.gradle/
+buildSrc/.kotlin/
+buildSrc/build/
+native/harf-rust/target/
+*.iml

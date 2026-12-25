@@ -2,7 +2,8 @@
 
 | What | Where | Licence |
 | --- | --- | --- |
-| [tinyasr](https://github.com/dkaraush/tinyasr), the local recognizer and language detector, and its models | `vendor/tinyasr`; the models are downloaded | GPL-3.0-or-later |
+| [tinyasr](https://github.com/dkaraush/tinyasr), the local recognizer and its models | `vendor/tinyasr`; the models are downloaded | GPL-3.0-or-later |
+| [tinylid](https://github.com/dkaraush/tinylid), on-device spoken language identification (Android mobile) | `vendor/tinylid`; `tinylid.bin` is downloaded | GPL-3.0-or-later |
 | [Silero VAD](https://github.com/snakers4/silero-vad), the voice detector | downloaded with the models | MIT |
 | [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) and [ggml](https://github.com/ggml-org/ggml), which run the accurate models | Cargo | MIT |
 | [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0), the accurate English model | downloaded if you want it | Apache-2.0 |

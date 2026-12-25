@@ -117,6 +117,10 @@ The apps on screen are demo pages and the voice is synthetic. Harf itself is rec
 - No account, no telemetry, no analytics.
 - Your key is in a file only you can read. Recordings are deleted once they're written, unless you choose to keep them.
 
+## Android mobile app
+
+Harf also includes a native Android app in [`mobile/`](mobile/README.md) with the same Firuzeh brand, on-device `tinyasr` + `tinylid` models (`en-fa`, `fa`, and more), optional Gemini Live + Cleanup, Persian `HarfTidy` formatting, a floating Bubble/Card accessibility overlay, and the Harf Voice keyboard IME.
+
 ## Build it
 
 ```sh

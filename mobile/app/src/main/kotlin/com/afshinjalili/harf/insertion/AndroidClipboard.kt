@@ -1,0 +1,44 @@
+package com.afshinjalili.harf.insertion
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.os.PersistableBundle
+
+/**
+ * The system clipboard. Final text is marked sensitive on Android 13+ so it does not preview on
+ * screen, and the previous clip is restored after paste fallback.
+ */
+class AndroidClipboard(context: Context) : Clipboard {
+    private val manager = context.applicationContext.getSystemService(ClipboardManager::class.java)
+
+    override fun replaceWith(text: String): () -> Unit {
+        val previous: ClipData? = runCatching { manager.primaryClip }.getOrNull()
+        manager.setPrimaryClip(ClipData.newPlainText(LABEL, text).apply { markSensitive() })
+        return {
+            if (previous == null || runCatching { manager.setPrimaryClip(previous) }.isFailure) clear()
+        }
+    }
+
+    private fun clear() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            manager.clearPrimaryClip()
+        } else {
+            manager.setPrimaryClip(ClipData.newPlainText(LABEL, ""))
+        }
+    }
+
+    private fun ClipData.markSensitive() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+    }
+
+    private companion object {
+        const val LABEL = "Harf"
+    }
+}
