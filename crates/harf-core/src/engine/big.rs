@@ -21,7 +21,9 @@ use crate::models::{self, Model};
 /// What starts this process: `harf __ear`.
 pub const COMMAND: &str = "__ear";
 /// How long the models stay in memory after the last dictation.
-const IDLE: Duration = Duration::from_secs(10 * 60);
+const IDLE: Duration = Duration::from_secs(3 * 60);
+/// Upper bound on a single request's audio length (20 minutes) to guard against malformed headers.
+const MAX_SAMPLES: usize = 20 * 60 * RATE;
 
 /// Whether this processor can run them: they're built for one from 2013 or later.
 pub fn possible() -> bool {
@@ -90,13 +92,16 @@ impl Ear {
 
 /// Starts the process when it's needed and ends it when it isn't.
 #[derive(Clone, Default)]
-pub struct Big(Arc<Mutex<Option<Ear>>>);
+pub struct Big {
+    ear: Arc<Mutex<Option<Ear>>>,
+    watching: Arc<std::sync::atomic::AtomicBool>,
+}
 
 impl Big {
     fn ask(&self, lang: &str, audio: &[f32]) -> Result<String, String> {
         let model = installed(lang).ok_or("no model")?;
         let file = models::dir().join(model.file);
-        let mut slot = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut slot = self.ear.lock().unwrap_or_else(PoisonError::into_inner);
         let ear = match slot.as_mut() {
             Some(ear) => ear,
             None => {
@@ -124,28 +129,40 @@ impl Big {
         Ok(super::join(&self.write(lang, &audio[..cut])?, &self.write(lang, &audio[cut..])?))
     }
 
-    /// Ends the process once it hasn't been used for a while.
+    /// Ends the process once it hasn't been used for a while. At most one watchdog thread exists.
     fn look_after(&self) {
-        let slot = Arc::downgrade(&self.0);
-        std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        if self.watching.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let slot = Arc::downgrade(&self.ear);
+        let watching = self.watching.clone();
+        let spawned = std::thread::Builder::new().name("ear watchdog".into()).spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_secs(30));
-                let Some(slot) = slot.upgrade() else { return };
+                let Some(slot) = slot.upgrade() else {
+                    watching.store(false, Ordering::Release);
+                    return;
+                };
                 let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
                 match slot.as_ref() {
                     Some(ear) if ear.used.elapsed() < IDLE => {}
                     _ => {
                         *slot = None;
+                        watching.store(false, Ordering::Release);
                         return;
                     }
                 }
             }
         });
+        if spawned.is_err() {
+            self.watching.store(false, Ordering::Release);
+        }
     }
 
     /// Ends the process now.
     pub fn clear(&self) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        *self.ear.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -171,8 +188,14 @@ struct Piece {
 /// One dictation, written piece by piece while it goes on.
 pub struct Writer {
     langs: Vec<String>,
-    work: Sender<(String, Vec<f32>, Sender<Option<String>>)>,
+    work: Sender<Work>,
     pieces: Vec<Piece>,
+    preloaded: Vec<bool>,
+}
+
+enum Work {
+    Preload(String),
+    Transcribe(String, Vec<f32>, Sender<Option<String>>),
 }
 
 /// How much speech a model takes at once; more is cut at a pause. The Persian one starts to skip and
@@ -202,22 +225,45 @@ impl Writer {
         if !ready(langs) {
             return None;
         }
-        let (work, todo) = channel::<(String, Vec<f32>, Sender<Option<String>>)>();
-        let (big, first) = (big.clone(), langs.to_vec());
+        let (work, todo) = channel::<Work>();
+        let big = big.clone();
+        // With a single language, preload it immediately while the user talks. With multiple
+        // languages, wait for `hear` to identify the spoken language (~1 s) so we never load
+        // unused multi-gigabyte models into VRAM.
+        let eager = (langs.len() == 1).then(|| langs[0].clone());
+        let mut preloaded = vec![false; langs.len()];
+        if eager.is_some() {
+            preloaded[0] = true;
+        }
         std::thread::Builder::new()
             .name("accurate model".into())
             .spawn(move || {
-                // Loaded while you're still talking.
-                for lang in &first {
-                    let _ = big.ask(lang, &[]);
+                if let Some(lang) = eager {
+                    let _ = big.ask(&lang, &[]);
                 }
-                for (lang, audio, done) in todo {
-                    let text = big.write(&lang, &audio).ok();
-                    let _ = done.send(text.map(|t| if crate::lang::base(&lang) == "fa" { crate::persian::written(&t) } else { t }));
+                for item in todo {
+                    match item {
+                        Work::Preload(lang) => {
+                            let _ = big.ask(&lang, &[]);
+                        }
+                        Work::Transcribe(lang, audio, done) => {
+                            let text = big.write(&lang, &audio).ok();
+                            let _ = done.send(text.map(|t| if crate::lang::base(&lang) == "fa" { crate::persian::written(&t) } else { t }));
+                        }
+                    }
                 }
             })
             .ok()?;
-        Some(Self { langs: langs.to_vec(), work, pieces: Vec::new() })
+        Some(Self { langs: langs.to_vec(), work, pieces: Vec::new(), preloaded })
+    }
+
+    fn preload(&mut self, lang: usize) {
+        if let Some(done) = self.preloaded.get_mut(lang)
+            && !*done
+        {
+            *done = true;
+            let _ = self.work.send(Work::Preload(self.langs[lang].clone()));
+        }
     }
 
     fn give(&mut self, audio: &[f32], range: std::ops::Range<usize>, lang: usize, speech: &Speech) {
@@ -228,9 +274,12 @@ impl Writer {
         if voices().map(|(s, e)| e - s).sum::<usize>() < RATE / 4 {
             let _ = tx.send(Some(String::new()));
         } else {
+            if let Some(done) = self.preloaded.get_mut(lang) {
+                *done = true;
+            }
             let from = voices().next().map_or(range.start, |v| v.0).saturating_sub(RATE).max(range.start);
             let to = (voices().next_back().map_or(range.end, |v| v.1) + RATE / 2).min(range.end);
-            let _ = self.work.send((self.langs[lang].clone(), audio[from..to].to_vec(), tx));
+            let _ = self.work.send(Work::Transcribe(self.langs[lang].clone(), audio[from..to].to_vec(), tx));
         }
         self.pieces.push(Piece { range, lang, text });
     }
@@ -242,6 +291,8 @@ impl Writer {
     /// one goes on.
     pub fn hear(&mut self, audio: &[f32], runs: &[super::local::Run], speech: &Speech) {
         let Some(((last, lang), before)) = runs.split_last() else { return };
+        // Warm only the language actually being spoken, while the user is still talking.
+        self.preload(*lang);
         for (r, l) in before {
             // Until a change of language is a second old it may turn out to be none.
             if last.len() >= RATE && r.end > self.given() + RATE / 2 {
@@ -319,25 +370,43 @@ fn join_piece(before: &str, after: &str, same_lang: bool) -> String {
     super::join(a, b)
 }
 
+fn parse_samples(head: &Value) -> Option<usize> {
+    head["samples"].as_u64().and_then(|n| usize::try_from(n).ok()).filter(|n| *n <= MAX_SAMPLES)
+}
+
 /// The process: answers each request on its standard input with a line on its standard output. It
 /// ends when the one it works for does, and its input with it.
 pub fn serve() {
+    // Ignore SIGPIPE so a closed stdout pipe returns EPIPE cleanly instead of terminating abruptly.
+    // Note: do NOT set PR_SET_PDEATHSIG here — Linux delivers it when the spawning worker thread
+    // ("accurate model") exits, not when the parent process exits. Stdin EOF already ends `__ear`
+    // immediately if the parent process dies.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    }
     let mut from = BufReader::new(std::io::stdin().lock());
     let mut loaded: HashMap<String, transcribe_cpp::Session> = HashMap::new();
     let mut line = String::new();
     while from.read_line(&mut line).is_ok_and(|n| n > 0) {
         let Ok(head) = serde_json::from_str::<Value>(&line) else { return };
         line.clear();
-        let mut bytes = vec![0; head["samples"].as_u64().unwrap_or(0) as usize * 4];
+        let Some(samples) = parse_samples(&head) else {
+            let _ = writeln!(std::io::stdout(), "{}", json!({ "error": "audio too long" }));
+            return;
+        };
+        let mut bytes = vec![0; samples * 4];
         if from.read_exact(&mut bytes).is_err() {
             return;
         }
         let audio: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+        drop(bytes);
         let t = Instant::now();
         let answer = match transcribe(&mut loaded, &head, &audio) {
             Ok(text) => json!({ "text": text, "ms": t.elapsed().as_millis() as u64 }),
             Err(e) => json!({ "error": e.to_string() }),
         };
+        drop(audio);
+        crate::paths::reclaim_memory();
         if writeln!(std::io::stdout(), "{answer}").is_err() {
             return;
         }
@@ -359,9 +428,20 @@ fn transcribe(loaded: &mut HashMap<String, transcribe_cpp::Session>, head: &Valu
             s.run(&vec![0.0; RATE], &options)?;
             Ok(s)
         };
-        // A card without enough memory: the processor can do it too, only slower.
-        let s = open(Backend::Auto).or_else(|_| open(Backend::Cpu))?;
+        // If another model is already occupying VRAM and loading a second one fails on GPU,
+        // evict the other model and retry GPU before falling back to CPU.
+        let s = open(Backend::Auto)
+            .or_else(|e| {
+                if loaded.is_empty() {
+                    return Err(e);
+                }
+                loaded.clear();
+                crate::paths::reclaim_memory();
+                open(Backend::Auto)
+            })
+            .or_else(|_| open(Backend::Cpu))?;
         loaded.insert(file.to_owned(), s);
+        crate::paths::reclaim_memory();
     }
     let Some(session) = loaded.get_mut(file).filter(|_| !audio.is_empty()) else { return Ok(String::new()) };
     Ok(session.run(audio, &options)?.text.trim().to_owned())
@@ -387,13 +467,15 @@ mod tests {
 
     /// A writer whose model answers with where each piece is, in tenths of a second.
     fn writer() -> Writer {
-        let (work, todo) = channel::<(String, Vec<f32>, Sender<Option<String>>)>();
+        let (work, todo) = channel::<Work>();
         std::thread::spawn(move || {
-            for (lang, audio, done) in todo {
-                let _ = done.send(Some(format!("{lang}{}", audio.len() / (RATE / 10))));
+            for item in todo {
+                if let Work::Transcribe(lang, audio, done) = item {
+                    let _ = done.send(Some(format!("{lang}{}", audio.len() / (RATE / 10))));
+                }
             }
         });
-        Writer { langs: vec!["fa".into(), "en".into()], work, pieces: Vec::new() }
+        Writer { langs: vec!["fa".into(), "en".into()], work, pieces: Vec::new(), preloaded: vec![false, false] }
     }
 
     #[test]
@@ -433,5 +515,37 @@ mod tests {
             "fa40 en59",
             "the cut moved a little"
         );
+    }
+
+    #[test]
+    fn bilingual_writer_preloads_only_spoken_language() {
+        let (work, todo) = channel::<Work>();
+        let preloaded = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen = preloaded.clone();
+        std::thread::spawn(move || {
+            for item in todo {
+                match item {
+                    Work::Preload(lang) => seen.lock().unwrap().push(lang),
+                    Work::Transcribe(lang, audio, done) => {
+                        let _ = done.send(Some(format!("{lang}{}", audio.len() / (RATE / 10))));
+                    }
+                }
+            }
+        });
+        let mut w = Writer { langs: vec!["fa".into(), "en".into()], work, pieces: Vec::new(), preloaded: vec![false, false] };
+        let audio = vec![0.5; 5 * RATE];
+        w.hear(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]);
+        w.hear(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]);
+        assert_eq!(w.finish(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]).unwrap(), "fa50");
+        assert_eq!(*preloaded.lock().unwrap(), vec!["fa"]);
+    }
+
+    #[test]
+    fn parse_samples_rejects_oversized_or_missing_headers() {
+        assert_eq!(parse_samples(&json!({ "samples": 0 })), Some(0));
+        assert_eq!(parse_samples(&json!({ "samples": MAX_SAMPLES })), Some(MAX_SAMPLES));
+        assert_eq!(parse_samples(&json!({ "samples": MAX_SAMPLES + 1 })), None);
+        assert_eq!(parse_samples(&json!({ "samples": u64::MAX })), None);
+        assert_eq!(parse_samples(&json!({})), None);
     }
 }

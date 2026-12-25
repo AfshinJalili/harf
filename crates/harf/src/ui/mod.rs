@@ -102,15 +102,41 @@ pub fn kit(s: &Settings, system_dark: bool) -> Kit {
     k
 }
 
-/// The accent of the current Omarchy theme.
+/// The accent of the current Omarchy theme, cached by modification time so 60 fps animations don't
+/// hit disk every frame.
 pub fn omarchy_accent() -> Option<Color> {
-    let toml = std::fs::read_to_string(omarchy_colors()).ok()?;
-    let value = toml.lines().find_map(|l| {
-        l.split_once('=')
-            .filter(|(k, _)| k.trim() == "accent")
-            .map(|(_, v)| v.trim().trim_matches(['"', '\'']).trim_start_matches('#').to_owned())
-    })?;
-    u32::from_str_radix(value.get(..6)?, 16).ok().map(hex)
+    use std::sync::Mutex;
+    use std::time::{Instant, SystemTime};
+    struct Cache {
+        checked: Instant,
+        mtime: Option<SystemTime>,
+        color: Option<Color>,
+    }
+    static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+    let path = omarchy_colors();
+    let mut guard = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(c) = guard.as_ref()
+        && c.checked.elapsed() < std::time::Duration::from_secs(1)
+    {
+        return c.color;
+    }
+    let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+    if let Some(c) = guard.as_mut()
+        && c.mtime == mtime
+    {
+        c.checked = Instant::now();
+        return c.color;
+    }
+    let color = std::fs::read_to_string(&path).ok().and_then(|toml| {
+        let value = toml.lines().find_map(|l| {
+            l.split_once('=')
+                .filter(|(k, _)| k.trim() == "accent")
+                .map(|(_, v)| v.trim().trim_matches(['"', '\'']).trim_start_matches('#').to_owned())
+        })?;
+        u32::from_str_radix(value.get(..6)?, 16).ok().map(hex)
+    });
+    *guard = Some(Cache { checked: Instant::now(), mtime, color });
+    color
 }
 pub fn omarchy_colors() -> std::path::PathBuf {
     harf_core::paths::home().join(".local/state/omarchy/current/theme/colors.toml")

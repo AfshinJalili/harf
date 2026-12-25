@@ -36,8 +36,11 @@ pub fn spec(init: fn() -> Ui) -> AppSpec<Ui> {
 /// What the parts of the app need of each other.
 struct Hub {
     shortcuts: Arc<Mutex<Status>>,
+    doing: Arc<Mutex<Doing>>,
     ctl: Sender<Msg>,
+    models: local::Cache,
     window: AppHandle<Ui>,
+    window_open: Arc<AtomicBool>,
     panel: OverlayHandle<panel::State>,
     panel_open: Arc<AtomicBool>,
     keys: Arc<Shortcuts>,
@@ -46,6 +49,7 @@ impl Hub {
     /// Gives the keys back, then goes. Rune ends the process itself, so nothing can come after it.
     fn quit(&self) {
         let _ = self.ctl.send(Msg::Quit);
+        self.models.clear();
         self.keys.quit();
         let _ = std::fs::remove_file(ipc::path());
         log!("Harf quits");
@@ -53,7 +57,10 @@ impl Hub {
     }
     fn show(&self, page: Option<&str>, token: Option<String>) {
         let page = page.and_then(Page::from_id);
+        let doing = *self.doing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.window_open.store(true, Ordering::Relaxed);
         self.window.update(move |s, _| {
+            s.doing = doing;
             if let Some(p) = page {
                 s.go(p);
             }
@@ -72,7 +79,10 @@ impl Hub {
             return self.close_panel();
         }
         let history = Arc::new(History::default().list(""));
-        self.panel.update(move |s, _| (s.settings, s.history, s.copied, s.open) = (Settings::load(), history, None, true));
+        let doing = *self.doing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.panel.update(move |s, _| {
+            (s.settings, s.history, s.doing, s.copied, s.open) = (Settings::load(), history, doing, None, true);
+        });
         self.panel.show();
         self.panel.set_outside(Some(rune::OutsideArea::default()));
         self.panel.request_keys();
@@ -96,6 +106,8 @@ fn close_panel(panel: &OverlayHandle<panel::State>, open: &Arc<AtomicBool>) {
 
 /// Runs Harf until it's told to quit. `page`: open the window on it.
 pub fn run(background: bool, page: Option<String>) {
+    // Defense-in-depth: never let a closed clipboard, IPC, socket or child pipe terminate the daemon.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
     let token = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"].iter().find_map(|v| std::env::var(v).ok().filter(|t| !t.is_empty()));
     let listener = match ipc::listen() {
         Ok(l) => l,
@@ -117,15 +129,23 @@ pub fn run(background: bool, page: Option<String>) {
     }
     rune::set_app_id(crate::APP_ID);
 
+    // The first run needs the window even if the desktop started Harf.
+    let start_windowless = background && settings.set_up;
+    let window_open = Arc::new(AtomicBool::new(!start_windowless));
     let mut app = rune::App::new(spec(Ui::load))
         .keep_running()
+        .release_gpu_when_closed()
+        .cpu_first(rune::CpuFirst::Only)
+        .task_pool_keep_threads(0)
         .float_on_open()
         .args(Vec::new())
         .modifier_keys()
         .on_key_capture(window::on_capture)
-        .on_close(|s: &mut Ui, _: &mut Tx| s.closed());
-    // The first run needs the window even if the desktop started Harf.
-    if background && settings.set_up {
+        .on_close(|s: &mut Ui, _: &mut Tx| {
+            s.closed();
+            harf_core::paths::reclaim_memory();
+        });
+    if start_windowless {
         app = app.windowless();
     }
     let window = app.handle();
@@ -135,6 +155,7 @@ pub fn run(background: bool, page: Option<String>) {
     let pill = pill::Handle::new(app.overlay(pill::overlay(&settings), pill_state), bars, shared.clone());
     let panel = app.overlay(panel::overlay(), panel::blank());
     let panel_open = Arc::new(AtomicBool::new(false));
+    let doing_now: Arc<Mutex<Doing>> = Arc::default();
 
     // The shortcuts report to the dictation, which starts after them.
     let (early, waiting) = channel::<Msg>();
@@ -166,23 +187,34 @@ pub fn run(background: bool, page: Option<String>) {
     let hub_status = status.clone();
     let portal = Arc::new(Portal { window: window.clone(), status, tx: early.clone(), bound: Mutex::default() });
     let news = {
-        let (pill, window, panel, icon, shortcuts, hub) =
-            (pill, window.clone(), panel.clone(), icon.clone(), shortcuts.clone(), hub.clone());
+        let (pill, window, panel, icon, shortcuts, hub, window_open, panel_open, doing_now) = (
+            pill,
+            window.clone(),
+            panel.clone(),
+            icon.clone(),
+            shortcuts.clone(),
+            hub.clone(),
+            window_open.clone(),
+            panel_open.clone(),
+            doing_now.clone(),
+        );
         let last = Mutex::new((Doing::Idle, Lang::En, None::<Arc<Settings>>));
         Arc::new(move |n: News| match n {
             News::Level(v) => {
                 pill.level(v);
-                // The window's own meter follows a dictation too.
-                window.update_if(move |s, _| {
-                    if s.mic.is_none() {
-                        s.meter.level(v, harf_core::paths::now_ms() as f32 % 100_000.0 / 1000.0);
-                    }
-                    false
-                });
+                // The window's own meter follows a dictation too, only while the window is open.
+                if window_open.load(Ordering::Relaxed) {
+                    window.update_if(move |s, _| {
+                        if s.mic.is_none() {
+                            s.meter.level(v, harf_core::paths::now_ms() as f32 % 100_000.0 / 1000.0);
+                        }
+                        false
+                    });
+                }
             }
             News::Words { text, tail } => pill.words(text, tail),
             News::Pill(p) => {
-                if !matches!(p, crate::dictation::Pill::Listening { .. }) {
+                if !matches!(p, crate::dictation::Pill::Listening { .. }) && window_open.load(Ordering::Relaxed) {
                     window.update_if(|s, _| {
                         if s.mic.is_none() {
                             s.meter.rest();
@@ -199,20 +231,29 @@ pub fn run(background: bool, page: Option<String>) {
                     return;
                 }
                 l.0 = d;
-                window.update(move |s, _| s.doing = d);
-                panel.update(move |s, _| s.doing = d);
+                *doing_now.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = d;
+                if window_open.load(Ordering::Relaxed) {
+                    window.update(move |s, _| s.doing = d);
+                }
+                if panel_open.load(Ordering::Relaxed) {
+                    panel.update(move |s, _| s.doing = d);
+                }
                 if let Some(i) = icon.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
                     i.doing(l.1, d);
                 }
             }
             News::History => {
-                window.update(|s, _| s.refresh());
-                panel.update_if(|s, _| {
-                    if s.open {
-                        s.history = Arc::new(History::default().list(""));
-                    }
-                    s.open
-                });
+                if window_open.load(Ordering::Relaxed) {
+                    window.update(|s, _| s.refresh());
+                }
+                if panel_open.load(Ordering::Relaxed) {
+                    panel.update_if(|s, _| {
+                        if s.open {
+                            s.history = Arc::new(History::default().list(""));
+                        }
+                        s.open
+                    });
+                }
             }
             News::Settings(new) => {
                 let mut l = last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -274,7 +315,7 @@ pub fn run(background: bool, page: Option<String>) {
             hands: Arc::new(Real),
             news,
             sounds: Player::new(),
-            models,
+            models: models.clone(),
             escape: Box::new(move |on| escape.escape(on)),
             tells_holds: desktop::desktop() == desktop::Desktop::Hyprland,
         },
@@ -292,8 +333,11 @@ pub fn run(background: bool, page: Option<String>) {
     }
     let shared = Arc::new(Hub {
         shortcuts: hub_status,
+        doing: doing_now,
         ctl: ctl.clone(),
+        models,
         window: window.clone(),
+        window_open,
         panel: panel.clone(),
         panel_open: panel_open.clone(),
         keys: shortcuts,
@@ -308,6 +352,7 @@ pub fn run(background: bool, page: Option<String>) {
             p.window = Some(Arc::new(move |page| hub.show(page, None)));
         });
     }
+    let init_open = shared.window_open.clone();
     serve(listener, shared);
     if settings.set_up {
         let on = settings.launch_at_login;
@@ -320,10 +365,13 @@ pub fn run(background: bool, page: Option<String>) {
         let mut s = Ui::load();
         s.handle = Some(own);
         s.ctl = Some(control);
+        s.window_open = Some(init_open);
         if let Some(p) = start {
             s.page = p;
         }
-        s.refresh();
+        if !start_windowless {
+            s.refresh();
+        }
         s
     })
     .run();

@@ -8,9 +8,10 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tinyasr::{Event, Models, Options, Session, Transcription, lid};
 
@@ -415,33 +416,90 @@ impl Written {
     }
 }
 
-/// Models stay loaded between dictations, so the next one starts at once.
+/// How long the small local models stay in memory after the last dictation.
+const CACHE_IDLE: Duration = Duration::from_secs(3 * 60);
+
+struct Cached {
+    langs: Vec<String>,
+    rt: Arc<Runtime>,
+    used: Instant,
+}
+
+/// Models stay loaded between dictations, so the next one starts at once, and unload when idle.
 #[derive(Clone, Default)]
-pub struct Cache(Arc<Mutex<Option<(Vec<String>, Arc<Runtime>)>>>, Big);
+pub struct Cache {
+    slot: Arc<Mutex<Option<Cached>>>,
+    watching: Arc<AtomicBool>,
+    big: Big,
+}
 
 impl Cache {
     pub fn get(&self, languages: &[String]) -> Result<Arc<Runtime>, Error> {
-        let mut slot = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((langs, rt)) = slot.as_ref()
-            && langs == languages
+        let mut slot = self.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(c) = slot.as_mut()
+            && c.langs == languages
         {
-            return Ok(rt.clone());
+            c.used = Instant::now();
+            return Ok(c.rt.clone());
         }
         let t = Instant::now();
         let rt = Arc::new(Runtime::load(&models::dir(), languages)?);
         crate::log!("loaded {} in {} ms", rt.models.iter().map(|m| m.id).collect::<Vec<_>>().join(", "), t.elapsed().as_millis());
-        *slot = Some((languages.to_vec(), rt.clone()));
+        *slot = Some(Cached { langs: languages.to_vec(), rt: rt.clone(), used: Instant::now() });
+        drop(slot);
+        crate::paths::reclaim_memory();
+        self.look_after();
         Ok(rt)
     }
+
+    fn look_after(&self) {
+        if self.watching.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let slot = Arc::downgrade(&self.slot);
+        let watching = self.watching.clone();
+        let spawned = std::thread::Builder::new().name("model watchdog".into()).spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(30));
+                let Some(slot) = slot.upgrade() else {
+                    watching.store(false, Ordering::Release);
+                    return;
+                };
+                let dropped = {
+                    let mut guard = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    match guard.as_ref() {
+                        Some(c) if c.used.elapsed() < CACHE_IDLE || Arc::strong_count(&c.rt) > 1 => None,
+                        Some(_) => guard.take(),
+                        None => {
+                            watching.store(false, Ordering::Release);
+                            return;
+                        }
+                    }
+                };
+                if dropped.is_some() {
+                    drop(dropped);
+                    crate::paths::reclaim_memory();
+                    watching.store(false, Ordering::Release);
+                    return;
+                }
+            }
+        });
+        if spawned.is_err() {
+            self.watching.store(false, Ordering::Release);
+        }
+    }
+
     /// Forgets the models, to free their memory or after one was deleted.
     pub fn clear(&self) {
-        *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-        self.1.clear();
+        let dropped = self.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+        drop(dropped);
+        self.big.clear();
+        crate::paths::reclaim_memory();
     }
     /// What writes this dictation with the accurate models. None: they aren't wanted or aren't here.
     fn writer(&self, rt: &Runtime, job: &Job) -> Option<Writer> {
         let langs: Vec<String> = rt.langs().into_iter().map(str::to_owned).collect();
-        job.settings.accurate.then(|| Writer::new(&self.1, &langs)).flatten()
+        job.settings.accurate.then(|| Writer::new(&self.big, &langs)).flatten()
     }
 }
 
@@ -461,7 +519,9 @@ fn begin(cache: &Cache, job: Job, on: OnUpdate, both: bool) -> Live {
     let cache = cache.clone();
     Live::spawn("local engine", move |rx| {
         let rt = cache.get(&job.settings.languages)?;
-        run(&rt, cache.writer(&rt, &job), &job, &rx, &on, both)
+        let res = run(&rt, cache.writer(&rt, &job), &job, &rx, &on, both);
+        crate::paths::reclaim_memory();
+        res
     })
 }
 
@@ -489,7 +549,10 @@ fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, 
     };
     let several = ours.len() > 1 && rt.lid.is_some();
     let mut current = if ours.len() == 1 { Some(0) } else { None };
-    let mut session = open(current);
+    // In `both` mode (`witnesses` alongside online Gemini), live preview text is unused and `small`
+    // is decoded via `rt.write_on` at the end. Skipping the live streaming `Session` saves ~80% of
+    // CPU during online dictations with bit-for-bit identical transcription results.
+    let mut session = (!(both && writer.is_some())).then(|| open(current));
     let mut written = Written::default();
     // What was said in the languages before this one, and where this one starts.
     let (mut before, mut settled, mut from) = (String::new(), Vec::<Run>::new(), 0);
@@ -515,10 +578,10 @@ fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, 
                 Err(_) => break,
             }
         }
-        if end {
-            session.ending();
+        if end && let Some(s) = &mut session {
+            s.ending();
         }
-        let mut changed = audio.len() > had && written.apply(session.push(&audio[had..]), &mut ignored);
+        let mut changed = audio.len() > had && session.as_mut().is_some_and(|s| written.apply(s.push(&audio[had..]), &mut ignored));
         // Which language is it by now?
         if several && !end && audio.len() >= look_at {
             look_at = audio.len() + RATE;
@@ -545,17 +608,21 @@ fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, 
                 // What came before the change is settled now.
                 before = rt.write_on(&audio, &before, &settled, &runs, &ear.ranges, job);
                 (from, settled, current) = (last.start, runs, Some(lang));
-                session = open(current);
-                written = Written::default();
-                written.apply(session.push(&audio[from..]), &mut ignored);
-                on(Update::Lang(ours[lang].clone()));
-                changed = true;
+                if let Some(s) = &mut session {
+                    *s = open(current);
+                    written = Written::default();
+                    written.apply(s.push(&audio[from..]), &mut ignored);
+                    on(Update::Lang(ours[lang].clone()));
+                    changed = true;
+                }
             }
         }
         if !several
             && !end
+            && audio.len() >= look_at
             && let Some(w) = &mut writer
         {
+            look_at = audio.len() + RATE;
             rt.find_speech(&audio, &mut ear);
             w.hear(&audio, &[(0..audio.len(), 0)], &ear.ranges);
         }
@@ -574,7 +641,9 @@ fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, 
             return rt.runs(&audio, &mut ear);
         }
         let runs = several.then(|| s.spawn(|| rt.runs(&audio, &mut ear)));
-        written.apply(session.finish(), &mut ignored);
+        if let Some(sess) = &mut session {
+            written.apply(sess.finish(), &mut ignored);
+        }
         runs.and_then(|r| r.join().ok().flatten())
     });
     let (lang, model) = runs.as_ref().map_or_else(|| rt.main(&[(0..audio.len(), current.unwrap_or(0))]), |r| rt.main(r));
@@ -592,8 +661,16 @@ fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, 
         if let Some(text) = text {
             return Ok(Heard { text, raw: small, lang, model: "accurate".into(), ..Default::default() });
         }
+        if both {
+            if small.trim().is_empty() {
+                return Err(Error::Silence);
+            }
+            return Ok(Heard { text: small, lang, model: model.into(), ..Default::default() });
+        }
         // What the small model has heard so far, to its end.
-        written.apply(session.finish(), &mut ignored);
+        if let Some(sess) = &mut session {
+            written.apply(sess.finish(), &mut ignored);
+        }
     }
     let text = match runs {
         Some(runs) if wrong || runs.len() != settled.len() + 1 || !same(&settled, &runs) || runs.last().map(|r| r.1) != current => {
@@ -623,24 +700,32 @@ fn run(rt: &Runtime, mut writer: Option<Writer>, job: &Job, rx: &Receiver<Cmd>, 
 pub fn file(cache: &Cache, job: &Job, pcm: &[i16]) -> Result<Heard, Error> {
     let rt = cache.get(&job.settings.languages)?;
     let audio = to_f32(pcm);
-    if let Some(w) = cache.writer(&rt, job) {
-        let mut ear = Ear::default();
-        let runs = rt.runs(&audio, &mut ear);
-        rt.find_speech(&audio, &mut ear);
-        if ear.ranges.is_empty() {
+    let result = (|| {
+        if job.settings.accurate {
+            let mut ear = Ear::default();
+            let runs = rt.runs(&audio, &mut ear);
+            rt.find_speech(&audio, &mut ear);
+            if ear.ranges.is_empty() {
+                return Err(Error::Silence);
+            }
+            let runs = runs.unwrap_or_else(|| vec![(0..audio.len(), 0)]);
+            let lang = rt.main(&runs).0;
+            // Create the writer after runs are known, so `Writer::finish` loads only the
+            // language model(s) actually spoken in this recording.
+            if let Some(w) = cache.writer(&rt, job)
+                && let Some(text) = w.finish(&audio, &runs, &ear.ranges).filter(|t| !t.is_empty())
+            {
+                return Ok(Heard { text, lang, model: "accurate".into(), ..Default::default() });
+            }
+        }
+        let (text, lang, model) = rt.transcribe(&audio, job);
+        if text.is_empty() {
             return Err(Error::Silence);
         }
-        let runs = runs.unwrap_or_else(|| vec![(0..audio.len(), 0)]);
-        let lang = rt.main(&runs).0;
-        if let Some(text) = w.finish(&audio, &runs, &ear.ranges).filter(|t| !t.is_empty()) {
-            return Ok(Heard { text, lang, model: "accurate".into(), ..Default::default() });
-        }
-    }
-    let (text, lang, model) = rt.transcribe(&audio, job);
-    if text.is_empty() {
-        return Err(Error::Silence);
-    }
-    Ok(Heard { text, lang, model: model.into(), ..Default::default() })
+        Ok(Heard { text, lang, model: model.into(), ..Default::default() })
+    })();
+    crate::paths::reclaim_memory();
+    result
 }
 
 /// The models `languages` need that aren't here yet.

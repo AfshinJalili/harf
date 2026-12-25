@@ -47,11 +47,14 @@ pub fn private_dir(dir: &Path) -> std::io::Result<()> {
 /// read it. A symlink keeps pointing where it did: people keep their settings in dotfiles.
 pub fn write_atomic(file: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
     let dir = file.parent().unwrap_or(Path::new("/"));
     private_dir(dir)?;
     let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
     let result = (|| {
         let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
         f.write_all(data)?;
@@ -64,7 +67,44 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> std::io::Result<()> {
     result
 }
 
+/// Gives free heap pages back to the OS so long-running processes stay small at rest.
+pub fn reclaim_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 /// Milliseconds since 1970.
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_atomic_handles_concurrent_writers() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("settings.json");
+        std::thread::scope(|s| {
+            for i in 0..8usize {
+                let p = target.clone();
+                s.spawn(move || {
+                    for j in 0..25usize {
+                        let payload = format!(r#"{{"t":{i},"n":{j}}}"#);
+                        write_atomic(&p, payload.as_bytes()).unwrap();
+                    }
+                });
+            }
+        });
+        let final_text = std::fs::read_to_string(&target).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&final_text).unwrap();
+        assert!(parsed.is_object());
+        // No leftover temp files.
+        let leftovers: Vec<_> =
+            std::fs::read_dir(dir.path()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+        assert!(leftovers.is_empty(), "leftover tmp files: {leftovers:?}");
+    }
 }

@@ -1,6 +1,6 @@
 //! The pill: a small capsule above everything while you talk. It takes no clicks and no keys.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -41,12 +41,9 @@ fn placement(s: &Settings) -> OverlayPlacement {
 }
 
 pub fn overlay(s: &Settings) -> OverlaySpec<State> {
-    OverlaySpec::new("harf-pill", SIZE, view).options(OverlayOptions {
-        placement: Some(placement(s)),
-        input: OverlayInput::None,
-        prewarm: true,
-        ..OverlayOptions::default()
-    })
+    OverlaySpec::new("harf-pill", SIZE, view)
+        .options(OverlayOptions { placement: Some(placement(s)), input: OverlayInput::None, prewarm: false, ..OverlayOptions::default() })
+        .release_gpu_when_hidden()
 }
 
 /// How long a pill stays once there's nothing more to come.
@@ -67,6 +64,7 @@ fn stays(p: &Pill) -> Option<Duration> {
 pub struct Handle {
     overlay: OverlayHandle<State>,
     bars: Bars,
+    enabled: Arc<AtomicBool>,
     /// Counts the pills, so an old one's timer doesn't hide a new one.
     turn: Arc<AtomicU64>,
     since: Instant,
@@ -82,10 +80,11 @@ struct Told {
 }
 impl Handle {
     pub fn new(overlay: OverlayHandle<State>, bars: Bars, settings: Arc<Settings>) -> Self {
+        let enabled = Arc::new(AtomicBool::new(settings.pill));
         let instead = (!desktop::floats()).then(|| {
             (Notifier::new(), Arc::new(Mutex::new(Told { settings, pill: Pill::Hidden, words: String::new(), at: Instant::now() })))
         });
-        Self { overlay, bars, turn: Arc::default(), since: Instant::now(), instead }
+        Self { overlay, bars, enabled, turn: Arc::default(), since: Instant::now(), instead }
     }
     /// Changes the notification. False: there's a pill for that here.
     fn tell(&self, change: impl FnOnce(&mut Told) -> bool) -> bool {
@@ -118,6 +117,7 @@ impl Handle {
         self.overlay.update(|s, _| s.fell_back = true);
     }
     pub fn settings(&self, new: Arc<Settings>) {
+        self.enabled.store(new.pill, Ordering::Relaxed);
         self.tell(|t| {
             t.settings = new.clone();
             false
@@ -137,6 +137,11 @@ impl Handle {
             return;
         }
         let turn = self.turn.fetch_add(1, Ordering::Relaxed) + 1;
+        if !self.enabled.load(Ordering::Relaxed) {
+            self.bars.rest();
+            self.overlay.hide();
+            return;
+        }
         let mine = {
             let t = self.turn.clone();
             move || t.load(Ordering::Relaxed) == turn

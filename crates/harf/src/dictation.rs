@@ -248,8 +248,11 @@ impl Controller {
 
     fn take(&mut self, s: Settings) {
         self.kind = s.shortcut.parse::<Shortcut>().map_or(Kind::Key, |k| k.kind());
+        // Only preload the local recognizer eagerly when Local mode is active. In Online mode it
+        // loads lazily in ~350 ms in parallel while the user talks on the first dictation, saving
+        // ~65-100 MiB of idle RAM and 6 worker threads at login.
         let load = s.set_up
-            && (s.mode == Mode::Local || s.fall_back)
+            && s.mode == Mode::Local
             && (self.settings.languages != s.languages || !self.settings.set_up || self.settings.mode != s.mode);
         self.settings = Arc::new(s);
         let (days, most) = (self.settings.history_days, self.settings.history_max);
@@ -293,7 +296,7 @@ impl Controller {
                 Msg::Settings(s) => self.take(s),
                 Msg::Pasting => self.pasting = Some(Instant::now()),
                 Msg::Finished => {
-                    self.finishing -= 1;
+                    self.finishing = self.finishing.saturating_sub(1);
                     self.tell_doing();
                 }
                 Msg::Ask(request, answer) => {
@@ -302,6 +305,7 @@ impl Controller {
                 }
                 Msg::Quit => {
                     self.recording = None;
+                    self.parts.models.clear();
                     (self.parts.escape)(false);
                     return;
                 }

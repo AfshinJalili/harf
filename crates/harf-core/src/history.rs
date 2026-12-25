@@ -150,7 +150,28 @@ impl History {
     }
     /// Deletes what's older than `days` (0: nothing is) and all but the newest `max`.
     pub fn trim(&self, days: u32, max: u32) {
+        let Ok(dir) = std::fs::read_dir(&self.dir) else { return };
         let oldest = crate::paths::now_ms().saturating_sub(u64::from(days) * 86_400_000);
+        let mut json_count = 0usize;
+        let mut maybe_old = false;
+        for entry in dir.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "json") {
+                continue;
+            }
+            json_count += 1;
+            if days > 0 && !maybe_old {
+                // Filenames are `{at_ms}-{pid}.json`. If any file has an older timestamp (or an
+                // unexpected name), fall back to the full check.
+                let ts = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.split('-').next()).and_then(|s| s.parse::<u64>().ok());
+                if ts.is_none_or(|at| at < oldest) {
+                    maybe_old = true;
+                }
+            }
+        }
+        if !maybe_old && json_count <= max as usize {
+            return;
+        }
         for (i, e) in self.list("").iter().enumerate() {
             if e.status != Status::Working && ((days > 0 && e.at < oldest) || i >= max as usize) {
                 self.delete(&e.id);
