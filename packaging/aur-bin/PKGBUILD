@@ -1,6 +1,6 @@
 # Maintainer: Afshin Jalili
 pkgname=harf-bin
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="Voice dictation in any app, on your computer or through Gemini (ready-built)"
 arch=('x86_64' 'aarch64')

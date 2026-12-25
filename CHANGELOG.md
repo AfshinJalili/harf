@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (2026-12-26)
+
+Stability and resource-usage release with no change to transcription quality.
+
+- **Fix silent background crashes (`SIGPIPE`):** `harf --background`, `harf show`, `harf transcribe`, and `harf history copy` previously left `SIGPIPE` on its default terminating handler, so any early-closed clipboard, IPC, or child pipe killed Harf silently (signal 13). `SIGPIPE` is now ignored in all daemon, clipboard, and helper paths, and `write_atomic` temp files are uniquely sequenced across threads.
+- **Lower idle RAM & GPU footprint:** releases UI GPU resources when the window, pill, and tray panel are hidden/closed (`0 MiB` idle iGPU memory), keeps the settings window on CPU rendering, tunes glibc malloc arenas/mmap thresholds with `malloc_trim(0)`, and unloads idle local speech models (`tinyasr`, `tinylid`, VAD, and the accurate-model worker) after 3 minutes of inactivity. Idle background RSS drops from ~134 MiB to **~45 MiB** (-67%, private dirty -93%).
+- **Half the VRAM & CPU during active dictation:** bilingual setups now load only the spoken language's accurate model on demand instead of preloading every configured 1.66 GB model at once (~3.3 GiB → **~1.6 GiB** VRAM, with eviction before CPU fallback), and online voting skips the unused live streaming `tinyasr` pass (~55% less active CPU, identical output).
+
 ## 0.2.0 (2026-12-23)
 
 Beta release focused on transcription accuracy, both offline and with Gemini.
