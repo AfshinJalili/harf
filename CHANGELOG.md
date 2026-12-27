@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-28)
 
 - **Accurate models: no made-up words, fewer lost endings.** The room's noise before and after what you said went to the model along with it. It turned that into words you never said, and dropped the last verb of a sentence. Now it hears only the speech, between two short stretches of silence.
 
