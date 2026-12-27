@@ -102,6 +102,7 @@ class DictationController(
     private val onDictationStarted: () -> Unit = {},
     private val onFinalText: (text: String, mode: DictationMode) -> Unit = { _, _ -> },
     private val onInserted: () -> Unit = {},
+    private val onCopyOnly: ((text: String) -> Unit)? = null,
 ) {
     private val mutableState = MutableStateFlow<DictationState>(DictationState.Idle)
     val state: StateFlow<DictationState> = mutableState.asStateFlow()
@@ -111,6 +112,7 @@ class DictationController(
     private var undoTimer: Job? = null
     private var finished: CompletableDeferred<Unit>? = null
     private var closeImmediatelyAfterInsert: Boolean = false
+    private var copyOnlyInsteadOfInsert: Boolean = false
 
     fun targetFound(field: TargetField) {
         val kind = field.kind()
@@ -140,6 +142,7 @@ class DictationController(
         val finished = CompletableDeferred<Unit>()
         this.finished = finished
         closeImmediatelyAfterInsert = false
+        copyOnlyInsteadOfInsert = false
         mutableState.value = DictationState.Listening(partialText = "", elapsed = Duration.ZERO)
         running = scope.launch {
             previous?.join()
@@ -148,11 +151,14 @@ class DictationController(
         }
     }
 
-    fun finish() = finishInternal(closeImmediately = false)
+    fun finish() = finishInternal(closeImmediately = false, copyOnly = false)
 
-    private fun finishInternal(closeImmediately: Boolean) {
+    fun finishToClipboard() = finishInternal(closeImmediately = true, copyOnly = true)
+
+    private fun finishInternal(closeImmediately: Boolean, copyOnly: Boolean = false) {
         val current = mutableState.value as? DictationState.Listening ?: return
         closeImmediatelyAfterInsert = closeImmediately
+        copyOnlyInsteadOfInsert = copyOnly
         val nextPhase = if (current.activeMode == DictationMode.Online) {
             FinishingPhase.Cleanup
         } else {
@@ -275,6 +281,15 @@ class DictationController(
             return fail(failureOf(microphoneError, e))
         }
         if (finalText == null) return fail(Failure.EngineFailed)
+        if (copyOnlyInsteadOfInsert && onCopyOnly != null) {
+            if (finalText.isNotBlank()) {
+                onFinalText(finalText, activeMode)
+                onCopyOnly.invoke(finalText)
+            }
+            onInserted()
+            mutableState.value = if (target == null) DictationState.Idle else DictationState.Ready
+            return
+        }
         mutableState.value = DictationState.Finishing(FinishingPhase.Inserting, finalText)
         val result = try {
             insertion.insert(field, finalText)

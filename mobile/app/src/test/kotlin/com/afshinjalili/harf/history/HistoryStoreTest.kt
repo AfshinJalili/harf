@@ -60,4 +60,20 @@ class HistoryStoreTest {
         assertEquals(emptyList<HistoryEntry>(), store.entries.value)
         assertEquals(false, file.exists())
     }
+
+    @Test
+    fun `record before async initial disk load merges without wiping persisted history`() {
+        var now = 1_000_000L
+        val file = File(tempFolder.root, "history-async-merge.json")
+        HistoryStore(file, clockMillis = { now }).record("saved earlier")
+
+        now += 1_000L
+        val ioScope = TestScope(StandardTestDispatcher())
+        val store = HistoryStore(file, clockMillis = { now }, ioScope = ioScope)
+        store.record("new entry")
+        ioScope.advanceUntilIdle()
+
+        val reloaded = HistoryStore(file, clockMillis = { now })
+        assertEquals(listOf("new entry", "saved earlier"), reloaded.entries.value.map { it.text })
+    }
 }

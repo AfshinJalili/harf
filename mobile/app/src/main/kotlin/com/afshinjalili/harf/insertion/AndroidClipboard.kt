@@ -12,21 +12,29 @@ import android.os.PersistableBundle
  * screen, and the previous clip is restored after paste fallback.
  */
 class AndroidClipboard(context: Context) : Clipboard {
-    private val manager = context.applicationContext.getSystemService(ClipboardManager::class.java)
+    private val manager: ClipboardManager? = context.applicationContext.getSystemService(ClipboardManager::class.java)
 
     override fun replaceWith(text: String): () -> Unit {
-        val previous: ClipData? = runCatching { manager.primaryClip }.getOrNull()
-        manager.setPrimaryClip(ClipData.newPlainText(LABEL, text).apply { markSensitive() })
+        val cm = manager ?: return {}
+        val previous: ClipData? = runCatching { cm.primaryClip }.getOrNull()
+        val setOk = runCatching {
+            cm.setPrimaryClip(ClipData.newPlainText(LABEL, text).apply { markSensitive() })
+        }.isSuccess
+        if (!setOk) return {}
         return {
-            if (previous == null || runCatching { manager.setPrimaryClip(previous) }.isFailure) clear()
+            if (previous == null || runCatching { cm.setPrimaryClip(previous) }.isFailure) {
+                clear(cm)
+            }
         }
     }
 
-    private fun clear() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            manager.clearPrimaryClip()
-        } else {
-            manager.setPrimaryClip(ClipData.newPlainText(LABEL, ""))
+    private fun clear(cm: ClipboardManager) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                cm.clearPrimaryClip()
+            } else {
+                cm.setPrimaryClip(ClipData.newPlainText(LABEL, ""))
+            }
         }
     }
 

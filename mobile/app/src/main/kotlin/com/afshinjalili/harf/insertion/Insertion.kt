@@ -1,7 +1,6 @@
 package com.afshinjalili.harf.insertion
 
 import android.text.InputType
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
@@ -15,6 +14,12 @@ data class FieldSnapshot(
     val selectionStart: Int,
     val selectionEnd: Int,
     val kind: FieldKind,
+    /**
+     * True when [text] or selection from accessibility is ambiguous (for example, a custom
+     * EditText such as Telegram exposing its hint as `node.text` with `-1` selection). In that
+     * case, paste at the field's real cursor before attempting full-text replacement.
+     */
+    val preferPaste: Boolean = false,
 )
 
 /** A Target field in another app. The accessibility service adapts the platform's node to it. */
@@ -73,6 +78,13 @@ class Insertion(
         if (kind != null && isSensitive(kind)) return InsertionResult.Refused
         if (text.isEmpty()) return InsertionResult.Inserted
         val before = field.read()
+        if (before != null && isSensitive(before.kind)) return InsertionResult.Refused
+        if (before != null && before.preferPaste) {
+            if (tryPaste(field, before, text)) {
+                lastUndo = null
+                return InsertionResult.Inserted
+            }
+        }
         if (before != null) {
             val spliced = before.text.substring(0, before.selectionStart) + text + before.text.substring(before.selectionEnd)
             if (setText(field, before, text, spliced)) {
@@ -80,18 +92,24 @@ class Insertion(
                 return InsertionResult.Inserted
             }
         }
-        val restoreClipboard = clipboard.replaceWith(text)
-        if (before == null || !field.paste()) return InsertionResult.Failed
-        val pasted = try {
-            changed(field, before)
-        } catch (e: CancellationException) {
-            restoreClipboard()
-            throw e
+        if (before != null && !before.preferPaste && tryPaste(field, before, text)) {
+            lastUndo = null
+            return InsertionResult.Inserted
         }
-        if (!pasted) return InsertionResult.Failed
-        restoreClipboard()
-        lastUndo = null
-        return InsertionResult.Inserted
+        return InsertionResult.Failed
+    }
+
+    private suspend fun tryPaste(field: TargetField, before: FieldSnapshot, text: String): Boolean {
+        val restoreClipboard = clipboard.replaceWith(text)
+        return try {
+            if (!field.paste()) {
+                false
+            } else {
+                changed(field, before)
+            }
+        } finally {
+            restoreClipboard()
+        }
     }
 
     private data class UndoSnapshot(
@@ -117,7 +135,14 @@ class Insertion(
         var waited = Duration.ZERO
         while (true) {
             val now = field.read() ?: return false
-            if (now.text != before.text) return true
+            if (
+                now.text != before.text ||
+                now.preferPaste != before.preferPaste ||
+                now.selectionStart != before.selectionStart ||
+                now.selectionEnd != before.selectionEnd
+            ) {
+                return true
+            }
             if (waited >= settle) return false
             delay(POLL)
             waited += POLL

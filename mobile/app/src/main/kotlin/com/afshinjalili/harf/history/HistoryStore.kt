@@ -5,6 +5,7 @@ import com.afshinjalili.harf.io.writeTextAtomically
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,25 +37,35 @@ class HistoryStore(
     private val ioScope: CoroutineScope? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val lock = Any()
+    private val stateLock = Any()
+    private val diskLock = Any()
     private var loadedFromDisk = false
+    private val deletedBeforeLoad = mutableSetOf<String>()
     private val mutableEntries = MutableStateFlow(emptyList<HistoryEntry>())
     val entries: StateFlow<List<HistoryEntry>> = mutableEntries.asStateFlow()
+    private val loadJob: Job?
 
     init {
         if (ioScope != null) {
-            ioScope.launch {
-                synchronized(lock) {
+            loadJob = ioScope.launch {
+                val loaded = synchronized(diskLock) { loadFromDisk() }
+                synchronized(stateLock) {
                     if (!loadedFromDisk) {
-                        val loaded = pruneList(loadFromDisk())
+                        val validLoaded = pruneList(loaded).filterNot { it.id in deletedBeforeLoad }
                         val early = mutableEntries.value
-                        val merged = if (early.isEmpty()) loaded else pruneList(early + loaded).distinctBy { it.id }.take(MAX_ENTRIES)
+                        val merged = if (early.isEmpty()) {
+                            validLoaded
+                        } else {
+                            pruneList(early + validLoaded).distinctBy { it.id }.take(MAX_ENTRIES)
+                        }
                         mutableEntries.value = merged
+                        deletedBeforeLoad.clear()
                         loadedFromDisk = true
                     }
                 }
             }
         } else {
+            loadJob = null
             mutableEntries.value = pruneList(loadFromDisk())
             loadedFromDisk = true
         }
@@ -63,7 +74,7 @@ class HistoryStore(
     fun record(text: String, appLabel: String = "", mode: DictationMode = DictationMode.Local) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        synchronized(lock) {
+        synchronized(stateLock) {
             val entry = HistoryEntry(
                 id = UUID.randomUUID().toString(),
                 text = clean,
@@ -78,7 +89,8 @@ class HistoryStore(
     }
 
     fun delete(id: String) {
-        val changed = synchronized(lock) {
+        val changed = synchronized(stateLock) {
+            if (!loadedFromDisk) deletedBeforeLoad.add(id)
             val current = mutableEntries.value
             val next = current.filterNot { it.id == id }
             if (next.size == current.size) {
@@ -92,7 +104,7 @@ class HistoryStore(
     }
 
     fun prune() {
-        val changed = synchronized(lock) {
+        val changed = synchronized(stateLock) {
             val current = mutableEntries.value
             val pruned = pruneList(current)
             if (pruned == current) {
@@ -106,8 +118,9 @@ class HistoryStore(
     }
 
     fun clear() {
-        synchronized(lock) {
+        synchronized(stateLock) {
             loadedFromDisk = true
+            deletedBeforeLoad.clear()
             mutableEntries.value = emptyList()
         }
         persistCurrent(deleteIfEmpty = true)
@@ -115,8 +128,8 @@ class HistoryStore(
 
     private fun persistCurrent(deleteIfEmpty: Boolean = false) {
         val writeTask = {
-            synchronized(lock) {
-                val current = mutableEntries.value
+            synchronized(diskLock) {
+                val current = synchronized(stateLock) { mutableEntries.value }
                 if (deleteIfEmpty && current.isEmpty()) {
                     if (storageFile.exists()) storageFile.delete()
                 } else {
@@ -124,7 +137,14 @@ class HistoryStore(
                 }
             }
         }
-        if (ioScope != null) ioScope.launch { writeTask() } else writeTask()
+        if (ioScope != null) {
+            ioScope.launch {
+                loadJob?.join()
+                writeTask()
+            }
+        } else {
+            writeTask()
+        }
     }
 
     private fun pruneList(list: List<HistoryEntry>): List<HistoryEntry> {

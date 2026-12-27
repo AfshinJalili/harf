@@ -7,6 +7,7 @@ import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -76,6 +77,10 @@ class AndroidApiKeyStore(
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
             cipher.doFinal(ciphertext)
         } catch (_: GeneralSecurityException) {
+            return null
+        } catch (_: ProviderException) {
+            return null
+        } catch (_: IOException) {
             return null
         }
         try {
@@ -151,7 +156,8 @@ class AndroidApiKeyStore(
             Cipher.getInstance(TRANSFORMATION).apply {
                 init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             }
-        } catch (_: GeneralSecurityException) {
+        } catch (e: Exception) {
+            if (e !is GeneralSecurityException && e !is ProviderException && e !is IOException) throw e
             deleteKeyAlias()
             Cipher.getInstance(TRANSFORMATION).apply {
                 init(Cipher.ENCRYPT_MODE, getOrCreateKey())

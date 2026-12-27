@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -45,11 +49,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.afshinjalili.harf.R
 import com.afshinjalili.harf.dictation.DictationState
+import com.afshinjalili.harf.dictation.Failure
 import com.afshinjalili.harf.engine.DictationLanguage
 import com.afshinjalili.harf.engine.DictationMode
 import com.afshinjalili.harf.engine.FinishingPhase
+import com.afshinjalili.harf.model.ModelTransferState
 import com.afshinjalili.harf.settings.StartGesture
 import com.afshinjalili.harf.ui.dictation.Bubble
 import com.afshinjalili.harf.ui.dictation.CardActionDestination
@@ -58,6 +65,7 @@ import com.afshinjalili.harf.ui.dictation.actionLabelRes
 import com.afshinjalili.harf.ui.dictation.formatElapsedText
 import com.afshinjalili.harf.ui.dictation.messageRes
 import com.afshinjalili.harf.ui.dictation.toBubbleFace
+import com.afshinjalili.harf.ui.model.modelTitleRes
 import com.afshinjalili.harf.ui.theme.HarfDuration
 import com.afshinjalili.harf.ui.theme.HarfEasing
 import com.afshinjalili.harf.ui.theme.HarfShape
@@ -84,11 +92,13 @@ fun VoiceKeyboardPanel(
     onBackspace: () -> Unit,
     onOpenHarf: (CardActionDestination) -> Unit,
     modifier: Modifier = Modifier,
+    spokenLanguages: List<DictationLanguage> = DictationLanguage.DEFAULT_SPOKEN,
     onSelectLanguage: (DictationLanguage) -> Unit = {},
     startGesture: StartGesture = StartGesture.TapAndHold,
     onStartDictation: () -> Unit = onToggleDictation,
     onFinishDictation: () -> Unit = onToggleDictation,
     hapticsEnabled: Boolean = true,
+    modelTransfer: ModelTransferState = ModelTransferState.Idle,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -135,22 +145,81 @@ fun VoiceKeyboardPanel(
                     )
                 }
                 state is DictationState.Failed -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
-                    ) {
-                        Text(
-                            text = stringResource(state.reason.messageRes()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1f),
-                        )
-                        val dest = state.reason.actionDestination()
-                        val actionLabel = state.reason.actionLabelRes()
-                        if (dest != null && actionLabel != null) {
-                            TextButton(onClick = { onOpenHarf(dest) }) {
-                                Text(stringResource(actionLabel))
+                    val downloadingTransfer = if (state.reason == Failure.ModelMissing) {
+                        modelTransfer as? ModelTransferState.Downloading
+                    } else {
+                        null
+                    }
+                    val verifyingTransfer = if (state.reason == Failure.ModelMissing) {
+                        modelTransfer as? ModelTransferState.Verifying
+                    } else {
+                        null
+                    }
+                    if (downloadingTransfer != null || verifyingTransfer != null) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(HarfSpacing.xs),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
+                            ) {
+                                val text = if (downloadingTransfer != null) {
+                                    stringResource(
+                                        R.string.home_model_downloading_banner,
+                                        stringResource(modelTitleRes(downloadingTransfer.modelId)),
+                                        downloadingTransfer.percent,
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.home_model_verifying_banner,
+                                        stringResource(modelTitleRes(verifyingTransfer!!.modelId)),
+                                    )
+                                }
+                                Text(
+                                    text = text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { onOpenHarf(CardActionDestination.SpeechModel) }) {
+                                    Text(stringResource(R.string.card_model_view_models))
+                                }
+                            }
+                            if (downloadingTransfer != null) {
+                                LinearProgressIndicator(
+                                    progress = { downloadingTransfer.fraction },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
+                        ) {
+                            Text(
+                                text = stringResource(state.reason.messageRes()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (state.reason == Failure.ModelMissing) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            val dest = state.reason.actionDestination()
+                            val actionLabel = state.reason.actionLabelRes()
+                            if (dest != null && actionLabel != null) {
+                                TextButton(onClick = { onOpenHarf(dest) }) {
+                                    Text(stringResource(actionLabel))
+                                }
                             }
                         }
                     }
@@ -246,19 +315,23 @@ fun VoiceKeyboardPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(HarfSpacing.xs),
                 ) {
-                    val nextLang = when (language) {
-                        DictationLanguage.Auto -> DictationLanguage.Persian
-                        DictationLanguage.Persian -> DictationLanguage.English
-                        DictationLanguage.English -> DictationLanguage.Auto
+                    val enabledLanguages = DictationLanguage.normalizeSpoken(spokenLanguages)
+                    val cycle = if (enabledLanguages.size > 1) {
+                        listOf(DictationLanguage.Auto) + enabledLanguages
+                    } else {
+                        enabledLanguages
                     }
-                    val langChipLabel = when (language) {
-                        DictationLanguage.Auto -> stringResource(R.string.lang_chip_auto)
-                        DictationLanguage.Persian -> stringResource(R.string.lang_chip_persian)
-                        DictationLanguage.English -> stringResource(R.string.lang_chip_english)
+                    val currentIndex = cycle.indexOf(language).coerceAtLeast(0)
+                    val nextLang = cycle[(currentIndex + 1) % cycle.size]
+                    val activeLang = cycle[currentIndex]
+                    val langChipLabel = if (activeLang == DictationLanguage.Auto) {
+                        stringResource(R.string.lang_chip_auto)
+                    } else {
+                        activeLang.chipLabel
                     }
                     FilterChip(
-                        selected = language != DictationLanguage.Auto,
-                        onClick = { onSelectLanguage(nextLang) },
+                        selected = activeLang != DictationLanguage.Auto,
+                        onClick = { if (cycle.size > 1) onSelectLanguage(nextLang) },
                         label = { Text(langChipLabel, style = MaterialTheme.typography.labelSmall) },
                     )
                     val elapsed = (state as? DictationState.Listening)?.elapsed

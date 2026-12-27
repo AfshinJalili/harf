@@ -25,19 +25,22 @@
     <string name="mode_online">Online</string>
     <string name="mode_online_gemini">Online with Gemini</string>
     <string name="mode_local_fallback">On device (offline)</string>
-    <string name="lang_auto">Auto</string>
-    <string name="lang_auto_desc">Persian and English, automatic</string>
-    <string name="lang_persian">Persian</string>
-    <string name="lang_english">English</string>
     <string name="lang_chip_auto">Auto</string>
-    <string name="lang_chip_persian">فارسی</string>
-    <string name="lang_chip_english">EN</string>
 
     <!-- Onboarding / Setup -->
     <string name="onboarding_step_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_skip_setup">Skip setup</string>
     <string name="welcome_headline">Speak. It\'s written.</string>
     <string name="welcome_body">Persian, English, or both in one sentence. Harf writes what you say right where your cursor is.</string>
+    <string name="welcome_quick_hint">Takes under a minute · Change anything later</string>
     <string name="welcome_start">Get started</string>
+
+    <string name="languages_step_title">Which languages do you speak?</string>
+    <string name="languages_step_subtitle">Persian and English are selected by default. Only the languages you choose appear in Harf\'s switcher.</string>
+    <string name="languages_settings_subtitle">Choose the languages you dictate in. Only these appear in the quick switcher and floating modal.</string>
+    <string name="languages_selected_label">Selected</string>
+    <string name="languages_all_label">Available languages</string>
 
     <string name="mode_step_title">Where should speech become text?</string>
     <string name="mode_step_subtitle">You can change this anytime in Settings.</string>
@@ -62,9 +65,17 @@
     <string name="setup_service_body">Turns on Harf\'s accessibility service</string>
     <string name="setup_service_action">Turn on</string>
     <string name="setup_service_done">On</string>
+    <string name="setup_a11y_guide_title">How to turn on Harf</string>
+    <string name="setup_a11y_guide_step_1">Tap “Installed apps” (or “Downloaded apps”).</string>
+    <string name="setup_a11y_guide_step_2">Select “Harf” and turn on the top switch.</string>
+    <string name="setup_a11y_guide_step_3">Leave “Harf shortcut” off — you don\'t need it.</string>
+    <string name="setup_a11y_guide_open">Open Accessibility</string>
+    <string name="setup_a11y_toast_hint">Installed apps → Harf → Turn on (leave Shortcut off)</string>
     <string name="setup_voice_keyboard_title">Or use Harf Voice keyboard</string>
     <string name="setup_voice_keyboard_body">No accessibility or restricted settings needed. Switch to it from your keyboard.</string>
     <string name="setup_voice_keyboard_action">Enable</string>
+    <string name="setup_voice_keyboard_alt_toggle">Prefer a voice keyboard instead?</string>
+    <string name="setup_restricted_expand_hint">Tap for 3-step unlock guide</string>
     <string name="setup_privacy">Harf sees only the field you are typing in. It doesn\'t read the screen, store it, or send it anywhere. Its code is open source.</string>
     <string name="setup_restricted_title">Accessibility switch greyed out?</string>
     <string name="setup_restricted_sideload_title">Android 13+ restricted setting required</string>
@@ -81,6 +92,11 @@
     <string name="setup_ready">Ready. Tap a text field in any app and the Harf button appears beside it.</string>
 
     <!-- Home -->
+    <string name="home_permissions_banner_title">Permissions incomplete</string>
+    <string name="home_permissions_banner_both">Allow Microphone and Floating button (Accessibility) so Harf can work in other apps.</string>
+    <string name="home_permissions_banner_mic">Allow Microphone permission so Harf can hear your voice.</string>
+    <string name="home_permissions_banner_service">Turn on Harf in Accessibility so the floating button appears in other apps.</string>
+    <string name="home_permissions_banner_action">Complete setup</string>
     <string name="home_bubble_on">Harf button is on</string>
     <string name="home_bubble_off">Harf button is off</string>
     <string name="home_bubble_needs_setup">Finish setup to show the button in other apps</string>
@@ -90,7 +106,8 @@
     <string name="home_active_model_label">Model: %1$s</string>
     <string name="home_active_model_manage">Change</string>
     <string name="home_try_label">Try it here</string>
-    <string name="home_try_placeholder">Tap the button and speak Persian, English, or both</string>
+    <string name="home_try_placeholder">Tap Speak and talk in Persian, English, or both…</string>
+    <string name="home_try_speak">Speak</string>
     <string name="home_recent_label">Recent dictations</string>
     <string name="home_recent_empty">Your recent dictations appear here for 24 hours.</string>
     <string name="home_recent_note">Kept only on this phone for 24 hours.</string>
@@ -98,11 +115,25 @@
     <string name="home_history_cleared">History cleared</string>
     <string name="home_model_banner">Download an on-device Speech model to dictate offline.</string>
     <string name="home_model_banner_action">Models</string>
+    <string name="home_model_downloading_banner">Downloading %1$s · %2$d%%</string>
+    <string name="home_model_verifying_banner">Preparing %1$s…</string>
+    <string name="home_model_waiting_wifi_banner">Waiting for Wi-Fi to download %1$s</string>
+    <string name="home_model_view_action">View</string>
     <string name="home_key_banner">Add your Gemini API key to use Online mode.</string>
     <string name="home_key_banner_action">Add key</string>
 
     <!-- Speech models -->
     <string name="model_title">On-device Speech models</string>
+    <string name="model_onboarding_title">Download your voice model</string>
+    <string name="model_onboarding_subtitle">Matched to the languages you chose. Download once (~35 MB) to dictate offline.</string>
+    <string name="model_recommended_section">Recommended for your languages</string>
+    <string name="model_show_other_packs">Show other language packs (%1$d)</string>
+    <string name="model_hide_other_packs">Hide other language packs</string>
+    <string name="model_download_recommended">Download recommended</string>
+    <string name="model_continue_background">Continue while downloading</string>
+    <string name="onboarding_start_using">Start using Harf</string>
+    <string name="onboarding_save_and_start">Save &amp; start</string>
+    <string name="onboarding_do_later">I\'ll do this later</string>
     <string name="model_subtitle">Lightweight INT4 tinyasr models sized for mobile RAM and CPU. Download once to dictate offline.</string>
     <string name="model_en_fa_title">Persian &amp; English</string>
     <string name="model_en_fa_desc">Bilingual recognition with automatic language switching</string>
@@ -137,8 +168,22 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_section_speech">Speech recognition</string>
-    <string name="settings_languages">Languages</string>
+    <string name="settings_section_speech">Speech &amp; engines</string>
+    <string name="settings_section_input">Floating button &amp; input</string>
+    <string name="settings_section_writing">Writing &amp; dictionary</string>
+    <string name="settings_section_app">App &amp; privacy</string>
+    <string name="settings_writing_formatting">Writing &amp; formatting</string>
+    <string name="settings_writing_intro">Persian typography and formatting rules applied to your dictated text in both On-device and Online modes.</string>
+    <string name="settings_writing_summary_half_spaces">Half-spaces</string>
+    <string name="settings_writing_summary_fillers">No fillers</string>
+    <string name="settings_writing_summary_punctuation">Punctuation</string>
+    <string name="settings_writing_summary_digits_auto">Auto digits</string>
+    <string name="settings_writing_summary_digits_persian">Persian digits</string>
+    <string name="settings_writing_summary_digits_latin">Latin digits</string>
+    <string name="settings_permissions_ready">Ready</string>
+    <string name="settings_permissions_needed">Action needed</string>
+    <string name="settings_footer">Harf · v%1$s · Open source (GPL-3.0)</string>
+    <string name="settings_languages">Spoken languages</string>
     <string name="settings_speech_model">On-device Speech models</string>
     <string name="settings_speech_model_summary">%1$s · %2$s</string>
     <string name="settings_word_list">Word list</string>
@@ -148,7 +193,6 @@
         <item quantity="other">%1$d words</item>
     </plurals>
 
-    <string name="settings_section_writing">Writing &amp; Persian</string>
     <string name="settings_half_spaces">Persian half-spaces</string>
     <string name="settings_half_spaces_desc">Writes «می خوام» as «می‌خوام» and «کتاب ها» as «کتاب‌ها»</string>
     <string name="settings_drop_fillers">Remove filler words</string>
@@ -156,27 +200,41 @@
     <string name="settings_spoken_punctuation">Spoken punctuation</string>
     <string name="settings_spoken_punctuation_desc">Turns “new line” or «نقطه سر خط» into punctuation</string>
     <string name="settings_digits">Digits</string>
-    <string name="settings_digits_auto">Automatic</string>
-    <string name="settings_digits_persian">Persian (۱۲۳)</string>
-    <string name="settings_digits_latin">Latin (123)</string>
+    <string name="settings_digits_auto">Auto</string>
+    <string name="settings_digits_persian">۱۲۳</string>
+    <string name="settings_digits_latin">123</string>
 
-    <string name="settings_section_online">Online (Gemini)</string>
     <string name="settings_api_key">Gemini API key</string>
     <string name="settings_api_key_empty">Not set</string>
-    <string name="settings_online_models_title">Active Gemini models</string>
-    <string name="settings_online_models_desc">Live: gemini-transcribe-live-1 · Cleanup: gemini-3.5-flash-lite</string>
     <string name="settings_cleanup">Cleanup</string>
     <string name="settings_cleanup_desc">Fixes punctuation, Persian half-spaces, and Latin technical terms</string>
     <string name="settings_offline_fallback">Use on-device model when offline</string>
     <string name="settings_offline_fallback_desc">Falls back automatically if offline or Gemini is unreachable</string>
 
-    <string name="settings_section_bubble">Floating button</string>
+    <string name="settings_bubble_visibility">Show floating button</string>
+    <string name="settings_bubble_visibility_typing">Only when typing</string>
+    <string name="settings_bubble_visibility_typing_desc">Appears beside focused text fields</string>
+    <string name="settings_bubble_visibility_always">Always on screen</string>
+    <string name="settings_bubble_visibility_always_desc">Quick dictation &amp; copy anywhere, even without a text field</string>
+    <string name="settings_bubble_size">Floating button size</string>
+    <string name="settings_bubble_size_small">Small</string>
+    <string name="settings_bubble_size_medium">Medium</string>
+    <string name="settings_bubble_size_large">Large</string>
+    <string name="bubble_drag_settings">Settings</string>
+    <string name="bubble_drag_hide">Turn off</string>
+    <string name="bubble_drag_hide_app">Hide here</string>
+    <string name="bubble_toast_hidden">Floating button turned off. Turn it back on in Harf.</string>
+    <string name="bubble_toast_hidden_in_app">Hidden in %1$s</string>
+    <string name="bubble_toast_hidden_in_this_app">Hidden in this app</string>
     <string name="settings_auto_insert_on_pause">Auto-insert on pause</string>
     <string name="settings_auto_insert_on_pause_desc">Insert text and close automatically when you stop speaking</string>
     <string name="settings_start_gesture">Start with</string>
-    <string name="settings_gesture_tap_hold">Tap to start; hold also works</string>
+    <string name="settings_gesture_tap_hold">Tap or hold</string>
+    <string name="settings_gesture_tap_hold_desc">Tap to start; press and hold also works</string>
     <string name="settings_gesture_tap">Tap only</string>
+    <string name="settings_gesture_tap_desc">Starts and stops only when tapped</string>
     <string name="settings_gesture_hold">Hold to speak</string>
+    <string name="settings_gesture_hold_desc">Listens while you hold, finishes on release</string>
     <string name="settings_excluded_apps">Apps without floating button</string>
     <string name="settings_excluded_none">None</string>
     <plurals name="settings_excluded_count">
@@ -184,19 +242,17 @@
         <item quantity="other">%1$d apps</item>
     </plurals>
 
-    <string name="settings_section_keyboard">Voice keyboard</string>
     <string name="settings_voice_keyboard">Enable Harf Voice keyboard</string>
     <string name="settings_voice_keyboard_desc">Use Harf without enabling the accessibility service</string>
 
-    <string name="settings_section_general">General</string>
     <string name="settings_theme">Theme</string>
-    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_system">System</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_app_language">App language</string>
-    <string name="settings_app_language_system">System default</string>
+    <string name="settings_app_language_system">System</string>
     <string name="settings_app_language_en">English</string>
-    <string name="settings_app_language_fa">فارسی (Persian)</string>
+    <string name="settings_app_language_fa">فارسی</string>
     <string name="settings_sounds_haptics">Haptics</string>
     <string name="settings_sounds_haptics_desc">Subtle feedback when dictation starts and finishes</string>
     <string name="settings_clear_history">Clear history</string>
@@ -205,8 +261,6 @@
     <string name="settings_clear_history_confirm_body">This removes every saved dictation from the last 24 hours on this phone.</string>
     <string name="settings_permissions">Permissions</string>
     <string name="settings_permissions_desc">Microphone and accessibility service</string>
-    <string name="settings_about">About Harf</string>
-    <string name="settings_about_desc">Version %1$s · GPL-3.0-or-later · Open source</string>
 
     <!-- API Key -->
     <string name="api_key_title">Gemini API key</string>
@@ -236,7 +290,9 @@
 
     <!-- Excluded apps -->
     <string name="excluded_apps_title">Apps without floating button</string>
-    <string name="excluded_apps_search">Search apps</string>
+    <string name="excluded_apps_search">Search apps…</string>
+    <string name="excluded_apps_hidden_section">Hidden in</string>
+    <string name="excluded_apps_all_section">All apps</string>
     <string name="excluded_apps_empty">No matching apps.</string>
 
     <!-- The Bubble and the Card -->
@@ -255,7 +311,15 @@
     <string name="card_microphone_missing">Harf can\'t use the microphone. Allow it in Harf.</string>
     <string name="card_microphone_missing_action">Open Harf</string>
     <string name="card_model_missing">No Speech model is installed yet. Download one in Harf.</string>
-    <string name="card_model_missing_action">Download model</string>
+    <string name="card_model_missing_action">Choose model</string>
+    <string name="card_model_downloading_title">Downloading %1$s…</string>
+    <string name="card_model_downloading_detail">%1$s of %2$s (%3$d%%) · Ready in a moment</string>
+    <string name="card_model_verifying_title">Preparing %1$s…</string>
+    <string name="card_model_verifying_detail">Verifying &amp; unpacking. Ready in a moment.</string>
+    <string name="card_model_waiting_wifi">Waiting for Wi-Fi to download %1$s.</string>
+    <string name="card_model_ready_now">%1$s is ready. Tap to speak.</string>
+    <string name="card_model_view_models">Models</string>
+    <string name="card_model_retry_speak">Speak</string>
     <string name="card_api_key_missing">Add your Gemini API key in Harf to use Online mode.</string>
     <string name="card_api_key_missing_action">Add key</string>
     <string name="card_api_key_invalid">Your Gemini API key was rejected. Check it in Harf.</string>
@@ -278,5 +342,6 @@
     <string name="microphone_notification">Harf is listening</string>
 
     <!-- Shown in Android's accessibility settings. -->
-    <string name="accessibility_service_description">Shows the Harf button beside the text field you are typing in, and puts what you say there. Harf reads only that field and never stores or sends what is on your screen.</string>
+    <string name="accessibility_service_summary">Floating voice dictation button beside text fields</string>
+    <string name="accessibility_service_description">Turn on Harf above to show the floating voice button beside text fields. You don\'t need to turn on the Harf shortcut.\n\nPrivacy: Harf reads only the text field you are typing in and never stores or sends what is on your screen.</string>
 </resources>

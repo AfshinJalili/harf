@@ -169,4 +169,40 @@ object SpeechModelCatalog {
     val ALL: List<SpeechModelManifest> = listOf(EN_FA, FA, EN_ES_IT_PT, AR, TR_AZ, FR_DE)
 
     fun find(id: String): SpeechModelManifest? = ALL.firstOrNull { it.id == id }
+
+    /**
+     * Picks the best installed on-device model for [selectedLanguageCode] (null = Auto) given the
+     * user's [preferredModelId] and [spokenLanguageCodes]. Prefers a dedicated single-language
+     * model when locked to one language, or the broadest matching installed model in Auto mode.
+     */
+    fun resolveBestInstalledModelId(
+        preferredModelId: String,
+        installedIds: Set<String>,
+        selectedLanguageCode: String?,
+        spokenLanguageCodes: List<String>,
+    ): String {
+        if (installedIds.isEmpty()) return preferredModelId
+        val installedManifests = installedIds.mapNotNull(::find)
+        if (installedManifests.isEmpty()) return preferredModelId
+
+        if (selectedLanguageCode != null) {
+            installedManifests.firstOrNull { it.languages.size == 1 && it.languages.first() == selectedLanguageCode }
+                ?.let { return it.id }
+            find(preferredModelId)?.takeIf { it.id in installedIds && selectedLanguageCode in it.languages }
+                ?.let { return it.id }
+            installedManifests.firstOrNull { selectedLanguageCode in it.languages }
+                ?.let { return it.id }
+            return preferredModelId
+        }
+
+        val wanted = spokenLanguageCodes.toSet()
+        val preferredCoverage = find(preferredModelId)
+            ?.takeIf { it.id in installedIds }
+            ?.languages?.count { it in wanted } ?: -1
+        val best = installedManifests.maxByOrNull { manifest ->
+            manifest.languages.count { it in wanted }
+        }
+        val bestCoverage = best?.languages?.count { it in wanted } ?: -1
+        return if (best != null && bestCoverage > preferredCoverage) best.id else preferredModelId
+    }
 }

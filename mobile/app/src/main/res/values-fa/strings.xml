@@ -25,19 +25,22 @@
     <string name="mode_online">آنلاین</string>
     <string name="mode_online_gemini">آنلاین با Gemini</string>
     <string name="mode_local_fallback">روی گوشی (بدون اینترنت)</string>
-    <string name="lang_auto">خودکار</string>
-    <string name="lang_auto_desc">فارسی و انگلیسی، خودکار</string>
-    <string name="lang_persian">فارسی</string>
-    <string name="lang_english">انگلیسی</string>
     <string name="lang_chip_auto">خودکار</string>
-    <string name="lang_chip_persian">فارسی</string>
-    <string name="lang_chip_english">EN</string>
 
     <!-- Onboarding / Setup -->
     <string name="onboarding_step_progress">گام %1$d از %2$d</string>
+    <string name="onboarding_skip">رد شدن</string>
+    <string name="onboarding_skip_setup">ورود مستقیم به برنامه</string>
     <string name="welcome_headline">بگو تا نوشته شود.</string>
     <string name="welcome_body">فارسی، انگلیسی یا هر دو در یک جمله. حرف گفته‌هایت را همان‌جا که نشانگر است می‌نویسد.</string>
+    <string name="welcome_quick_hint">کمتر از یک دقیقه · همه‌چیز بعداً قابل تغییر است</string>
     <string name="welcome_start">شروع</string>
+
+    <string name="languages_step_title">به چه زبان‌هایی صحبت می‌کنید؟</string>
+    <string name="languages_step_subtitle">فارسی و انگلیسی به‌طور پیش‌فرض انتخاب شده‌اند. فقط زبان‌هایی که اینجا انتخاب کنید در مودال و سوییچر نمایش داده می‌شوند.</string>
+    <string name="languages_settings_subtitle">زبان‌هایی که با آن‌ها صحبت می‌کنید را انتخاب کنید. فقط همین زبان‌ها در نوار زبان و مودال نمایش داده می‌شوند.</string>
+    <string name="languages_selected_label">انتخاب‌شده</string>
+    <string name="languages_all_label">زبان‌های پشتیبانی‌شده</string>
 
     <string name="mode_step_title">گفتار کجا به متن تبدیل شود؟</string>
     <string name="mode_step_subtitle">بعداً هم هر وقت بخواهید از تنظیمات عوض کنید.</string>
@@ -62,9 +65,17 @@
     <string name="setup_service_body">سرویس دسترس‌پذیری حرف را روشن می‌کند</string>
     <string name="setup_service_action">روشن کردن</string>
     <string name="setup_service_done">روشن است</string>
+    <string name="setup_a11y_guide_title">راهنمای روشن کردن حرف</string>
+    <string name="setup_a11y_guide_step_1">وارد بخش «برنامه‌های نصب‌شده» (Installed apps) شوید.</string>
+    <string name="setup_a11y_guide_step_2">«حرف» (Harf) را انتخاب و سوییچ بالای صفحه را روشن کنید.</string>
+    <string name="setup_a11y_guide_step_3">نیازی به فعال کردن میانبر (Shortcut) نیست؛ خاموش بگذارید.</string>
+    <string name="setup_a11y_guide_open">باز کردن دسترس‌پذیری</string>
+    <string name="setup_a11y_toast_hint">برنامه‌های نصب‌شده ← حرف ← روشن کردن (میانبر را روشن نکنید)</string>
     <string name="setup_voice_keyboard_title">یا از کیبورد صوتی حرف استفاده کنید</string>
     <string name="setup_voice_keyboard_body">نیازی به دسترس‌پذیری و تنظیمات محدود ندارد. از دکمه تغییر کیبورد باز می‌شود.</string>
     <string name="setup_voice_keyboard_action">فعال کردن</string>
+    <string name="setup_voice_keyboard_alt_toggle">ترجیح می‌دهید از کیبورد صوتی استفاده کنید؟</string>
+    <string name="setup_restricted_expand_hint">برای راهنمای ۳ مرحله‌ای باز کردن قفل بزنید</string>
     <string name="setup_privacy">حرف فقط فیلدی را می‌بیند که در آن می‌نویسید. از صفحه چیزی نمی‌خواند، ذخیره نمی‌کند و جایی نمی‌فرستد. کدش متن‌باز است.</string>
     <string name="setup_restricted_title">گزینه دسترس‌پذیری خاکستری است؟</string>
     <string name="setup_restricted_sideload_title">نیاز به فعال کردن تنظیمات محدود (اندروید ۱۳ به بالا)</string>
@@ -81,6 +92,11 @@
     <string name="setup_ready">آماده است. در هر اپی روی یک فیلد متن بزنید تا دکمه حرف کنارش بیاید.</string>
 
     <!-- Home -->
+    <string name="home_permissions_banner_title">اجازه‌های برنامه کامل نیست</string>
+    <string name="home_permissions_banner_both">برای نمایش دکمه شناور و کار کردن حرف در اپ‌های دیگر، دسترسی میکروفون و دسترس‌پذیری (Accessibility) را فعال کنید.</string>
+    <string name="home_permissions_banner_mic">برای شنیدن صدای شما دسترسی میکروفون لازم است.</string>
+    <string name="home_permissions_banner_service">سرویس دسترس‌پذیری حرف خاموش است؛ برای نمایش دکمه شناور در اپ‌های دیگر آن را روشن کنید.</string>
+    <string name="home_permissions_banner_action">تکمیل اجازه‌ها</string>
     <string name="home_bubble_on">دکمه حرف روشن است</string>
     <string name="home_bubble_off">دکمه حرف خاموش است</string>
     <string name="home_bubble_needs_setup">برای نمایش دکمه در اپ‌های دیگر راه‌اندازی را کامل کنید</string>
@@ -90,7 +106,8 @@
     <string name="home_active_model_label">مدل فعال: %1$s</string>
     <string name="home_active_model_manage">تغییر</string>
     <string name="home_try_label">اینجا امتحان کنید</string>
-    <string name="home_try_placeholder">دکمه را بزنید و فارسی، انگلیسی یا هر دو صحبت کنید</string>
+    <string name="home_try_placeholder">بزنید و فارسی، انگلیسی یا هر دو صحبت کنید…</string>
+    <string name="home_try_speak">صحبت کن</string>
     <string name="home_recent_label">نوشته‌های اخیر</string>
     <string name="home_recent_empty">متن‌های اخیر تا ۲۴ ساعت اینجا می‌مانند.</string>
     <string name="home_recent_note">فقط روی همین گوشی، به مدت ۲۴ ساعت نگه داشته می‌شود.</string>
@@ -98,11 +115,25 @@
     <string name="home_history_cleared">تاریخچه پاک شد</string>
     <string name="home_model_banner">برای کار بدون اینترنت، یک مدل گفتار روی گوشی دانلود کنید.</string>
     <string name="home_model_banner_action">مدل‌ها</string>
+    <string name="home_model_downloading_banner">در حال دانلود %1$s · %2$d٪</string>
+    <string name="home_model_verifying_banner">در حال آماده‌سازی %1$s…</string>
+    <string name="home_model_waiting_wifi_banner">در انتظار Wi-Fi برای دانلود %1$s</string>
+    <string name="home_model_view_action">مشاهده</string>
     <string name="home_key_banner">برای حالت آنلاین، کلید Gemini API خودتان را اضافه کنید.</string>
     <string name="home_key_banner_action">افزودن کلید</string>
 
     <!-- Speech models -->
     <string name="model_title">مدل‌های گفتار روی گوشی</string>
+    <string name="model_onboarding_title">دانلود مدل گفتار</string>
+    <string name="model_onboarding_subtitle">بر اساس زبان‌هایی که انتخاب کردید. یک بار دانلود کنید (~۳۵ مگابایت) تا بدون اینترنت هم کار کند.</string>
+    <string name="model_recommended_section">پیشنهادی برای زبان‌های شما</string>
+    <string name="model_show_other_packs">نمایش سایر زبان‌ها (%1$d)</string>
+    <string name="model_hide_other_packs">پنهان کردن سایر زبان‌ها</string>
+    <string name="model_download_recommended">دانلود مدل پیشنهادی</string>
+    <string name="model_continue_background">ادامه حین دانلود</string>
+    <string name="onboarding_start_using">شروع استفاده از حرف</string>
+    <string name="onboarding_save_and_start">ذخیره و شروع</string>
+    <string name="onboarding_do_later">بعداً تنظیم می‌کنم</string>
     <string name="model_subtitle">مدل‌های سبک INT4 از tinyasr، مناسب رم و پردازنده‌ی موبایل. یک بار دانلود کنید و آفلاین بنویسید.</string>
     <string name="model_en_fa_title">فارسی و انگلیسی</string>
     <string name="model_en_fa_desc">تشخیص دوزبانه با جابه‌جایی خودکار بین فارسی و انگلیسی</string>
@@ -137,8 +168,22 @@
 
     <!-- Settings -->
     <string name="settings_title">تنظیمات</string>
-    <string name="settings_section_speech">تشخیص گفتار</string>
-    <string name="settings_languages">زبان گفتار</string>
+    <string name="settings_section_speech">گفتار و موتورها</string>
+    <string name="settings_section_input">دکمه شناور و روش ورود</string>
+    <string name="settings_section_writing">نگارش و واژه‌نامه</string>
+    <string name="settings_section_app">برنامه و حریم خصوصی</string>
+    <string name="settings_writing_formatting">نگارش و قالب‌بندی</string>
+    <string name="settings_writing_intro">تنظیمات نگارش فارسی و قالب‌بندی متن خروجی در هر دو حالت روی گوشی و آنلاین اعمال می‌شوند.</string>
+    <string name="settings_writing_summary_half_spaces">نیم‌فاصله</string>
+    <string name="settings_writing_summary_fillers">حذف تپق</string>
+    <string name="settings_writing_summary_punctuation">نشانه‌گذاری</string>
+    <string name="settings_writing_summary_digits_auto">رقم خودکار</string>
+    <string name="settings_writing_summary_digits_persian">رقم فارسی</string>
+    <string name="settings_writing_summary_digits_latin">رقم لاتین</string>
+    <string name="settings_permissions_ready">آماده</string>
+    <string name="settings_permissions_needed">نیاز به تنظیم</string>
+    <string name="settings_footer">حرف · نسخه %1$s · متن‌باز (GPL-3.0)</string>
+    <string name="settings_languages">زبان‌های گفتار</string>
     <string name="settings_speech_model">مدل‌های گفتار روی گوشی</string>
     <string name="settings_speech_model_summary">%1$s · %2$s</string>
     <string name="settings_word_list">واژه‌نامه</string>
@@ -148,7 +193,6 @@
         <item quantity="other">%1$d واژه</item>
     </plurals>
 
-    <string name="settings_section_writing">نگارش و فارسی</string>
     <string name="settings_half_spaces">نیم‌فاصله‌های فارسی</string>
     <string name="settings_half_spaces_desc">«می خوام» را «می‌خوام» و «کتاب ها» را «کتاب‌ها» می‌نویسد</string>
     <string name="settings_drop_fillers">حذف تپق و مکث‌ها</string>
@@ -160,23 +204,37 @@
     <string name="settings_digits_persian">فارسی (۱۲۳)</string>
     <string name="settings_digits_latin">لاتین (123)</string>
 
-    <string name="settings_section_online">آنلاین (Gemini)</string>
     <string name="settings_api_key">کلید Gemini API</string>
     <string name="settings_api_key_empty">تنظیم نشده</string>
-    <string name="settings_online_models_title">مدل‌های فعال Gemini</string>
-    <string name="settings_online_models_desc">زنده: gemini-transcribe-live-1 · مرتب‌سازی: gemini-3.5-flash-lite</string>
     <string name="settings_cleanup">مرتب‌سازی</string>
     <string name="settings_cleanup_desc">نقطه‌گذاری، نیم‌فاصله و اصطلاحات فنی لاتین</string>
     <string name="settings_offline_fallback">بدون اینترنت، روی گوشی</string>
     <string name="settings_offline_fallback_desc">اگر اینترنت قطع بود یا Gemini پاسخ نداد، خودش روی گوشی ادامه می‌دهد</string>
 
-    <string name="settings_section_bubble">دکمه شناور</string>
+    <string name="settings_bubble_visibility">زمان نمایش دکمه شناور</string>
+    <string name="settings_bubble_visibility_typing">فقط هنگام تایپ</string>
+    <string name="settings_bubble_visibility_typing_desc">کنار فیلدهای متنی ظاهر می‌شود</string>
+    <string name="settings_bubble_visibility_always">همیشه روی صفحه</string>
+    <string name="settings_bubble_visibility_always_desc">برای دیکته و کپی سریع در همه جا، حتی بدون فیلد متنی</string>
+    <string name="settings_bubble_size">اندازه دکمه شناور</string>
+    <string name="settings_bubble_size_small">کوچک</string>
+    <string name="settings_bubble_size_medium">متوسط</string>
+    <string name="settings_bubble_size_large">بزرگ</string>
+    <string name="bubble_drag_settings">تنظیمات</string>
+    <string name="bubble_drag_hide">خاموش کردن</string>
+    <string name="bubble_drag_hide_app">پنهان در این اپ</string>
+    <string name="bubble_toast_hidden">دکمه شناور خاموش شد. از داخل حرف دوباره روشن کنید.</string>
+    <string name="bubble_toast_hidden_in_app">در %1$s پنهان شد</string>
+    <string name="bubble_toast_hidden_in_this_app">در این اپ پنهان شد</string>
     <string name="settings_auto_insert_on_pause">درج خودکار با مکث</string>
     <string name="settings_auto_insert_on_pause_desc">وقتی صحبت را متوقف می‌کنید، متن خودکار درج و پنجره بسته می‌شود</string>
-    <string name="settings_start_gesture">شروع با</string>
-    <string name="settings_gesture_tap_hold">یک ضربه؛ نگه‌داشتن هم کار می‌کند</string>
+    <string name="settings_start_gesture">ژست شروع گفتار</string>
+    <string name="settings_gesture_tap_hold">ضربه یا نگه‌داشتن</string>
+    <string name="settings_gesture_tap_hold_desc">یک ضربه؛ نگه‌داشتن هم کار می‌کند</string>
     <string name="settings_gesture_tap">فقط یک ضربه</string>
+    <string name="settings_gesture_tap_desc">فقط با ضربه شروع و متوقف می‌شود</string>
     <string name="settings_gesture_hold">نگه‌داشتن برای صحبت</string>
+    <string name="settings_gesture_hold_desc">تا وقتی نگه داشته‌اید گوش می‌دهد و با رها کردن درج می‌کند</string>
     <string name="settings_excluded_apps">اپ‌هایی که دکمه ندارند</string>
     <string name="settings_excluded_none">هیچ‌کدام</string>
     <plurals name="settings_excluded_count">
@@ -184,17 +242,15 @@
         <item quantity="other">%1$d اپ</item>
     </plurals>
 
-    <string name="settings_section_keyboard">کیبورد صوتی</string>
     <string name="settings_voice_keyboard">فعال کردن کیبورد صوتی حرف</string>
     <string name="settings_voice_keyboard_desc">استفاده از حرف بدون سرویس دسترس‌پذیری</string>
 
-    <string name="settings_section_general">عمومی</string>
     <string name="settings_theme">پوسته</string>
-    <string name="settings_theme_system">مطابق سیستم</string>
+    <string name="settings_theme_system">سیستم</string>
     <string name="settings_theme_light">روشن</string>
     <string name="settings_theme_dark">تیره</string>
     <string name="settings_app_language">زبان برنامه</string>
-    <string name="settings_app_language_system">مطابق سیستم</string>
+    <string name="settings_app_language_system">سیستم</string>
     <string name="settings_app_language_en">English</string>
     <string name="settings_app_language_fa">فارسی</string>
     <string name="settings_sounds_haptics">بازخورد لرزشی</string>
@@ -205,8 +261,6 @@
     <string name="settings_clear_history_confirm_body">همه متن‌های ذخیره‌شده ۲۴ ساعت اخیر از روی این گوشی حذف می‌شوند.</string>
     <string name="settings_permissions">اجازه‌ها</string>
     <string name="settings_permissions_desc">میکروفون و سرویس دسترس‌پذیری</string>
-    <string name="settings_about">درباره حرف</string>
-    <string name="settings_about_desc">نسخه %1$s · GPL-3.0-or-later · متن‌باز</string>
 
     <!-- API Key -->
     <string name="api_key_title">کلید Gemini API</string>
@@ -235,8 +289,10 @@
     <string name="word_list_spoken_label">وقتی می‌گویید (اختیاری)</string>
 
     <!-- Excluded apps -->
-    <string name="excluded_apps_title">اپ‌هایی که دکمه ندارند</string>
-    <string name="excluded_apps_search">جست‌وجوی اپ</string>
+    <string name="excluded_apps_title">اپ‌های بدون دکمه</string>
+    <string name="excluded_apps_search">جست‌وجو در اپ‌ها…</string>
+    <string name="excluded_apps_hidden_section">پنهان‌شده</string>
+    <string name="excluded_apps_all_section">همه اپ‌ها</string>
     <string name="excluded_apps_empty">اپی پیدا نشد.</string>
 
     <!-- The Bubble and the Card -->
@@ -254,8 +310,16 @@
     <string name="card_undo">برگردان</string>
     <string name="card_microphone_missing">حرف به میکروفون دسترسی ندارد. در حرف اجازه بدهید.</string>
     <string name="card_microphone_missing_action">باز کردن حرف</string>
-    <string name="card_model_missing">هنوز مدل گفتاری نصب نشده است. در حرف دانلودش کنید.</string>
-    <string name="card_model_missing_action">دانلود مدل</string>
+    <string name="card_model_missing">هنوز مدل گفتاری نصب نشده است. یک مدل انتخاب و دانلود کنید.</string>
+    <string name="card_model_missing_action">انتخاب مدل</string>
+    <string name="card_model_downloading_title">در حال دانلود %1$s…</string>
+    <string name="card_model_downloading_detail">%1$s از %2$s (%3$d٪) · تا لحظاتی دیگر آماده است</string>
+    <string name="card_model_verifying_title">در حال آماده‌سازی %1$s…</string>
+    <string name="card_model_verifying_detail">بررسی و استخراج مدل؛ تا چند لحظه دیگر آماده است.</string>
+    <string name="card_model_waiting_wifi">در انتظار Wi-Fi برای دانلود %1$s.</string>
+    <string name="card_model_ready_now">مدل %1$s آماده است. برای صحبت بزنید.</string>
+    <string name="card_model_view_models">مدل‌ها</string>
+    <string name="card_model_retry_speak">صحبت کن</string>
     <string name="card_api_key_missing">برای حالت آنلاین کلید Gemini API را در حرف اضافه کنید.</string>
     <string name="card_api_key_missing_action">افزودن کلید</string>
     <string name="card_api_key_invalid">کلید Gemini API رد شد. در حرف بررسی‌اش کنید.</string>
@@ -278,5 +342,6 @@
     <string name="microphone_notification">حرف در حال شنیدن است</string>
 
     <!-- Shown in Android's accessibility settings. -->
-    <string name="accessibility_service_description">دکمه حرف را کنار فیلدی که در آن می‌نویسید نشان می‌دهد و گفته‌هایتان را همان‌جا می‌نویسد. حرف فقط همان فیلد را می‌خواند و هیچ‌وقت محتوای صفحه را ذخیره نمی‌کند یا نمی‌فرستد.</string>
+    <string name="accessibility_service_summary">دکمه شناور تبدیل گفتار به متن کنار فیلدها</string>
+    <string name="accessibility_service_description">فقط گزینه اصلی «حرف» در بالا را روشن کنید تا دکمه شناور گفتار کنار فیلدهای متنی نمایش داده شود. نیازی به فعال کردن میانبر (Shortcut) نیست.\n\nحریم خصوصی: حرف فقط فیلدی را می‌بیند که در آن می‌نویسید و هیچ‌وقت محتوای صفحه را ذخیره نمی‌کند یا نمی‌فرستد.</string>
 </resources>

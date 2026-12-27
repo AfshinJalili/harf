@@ -86,9 +86,9 @@ object HarfTidy {
         out.joinToString(" ")
     }
 
-    internal fun applySpokenPunctuation(text: String): String {
-        val tokens = text.split(' ')
-        val out = StringBuilder(text.length)
+    internal fun applySpokenPunctuation(text: String): String = mapLines(text) { line ->
+        val tokens = line.split(' ')
+        val out = StringBuilder(line.length)
         var i = 0
         var capitalizeNext = false
         while (i < tokens.size) {
@@ -106,7 +106,7 @@ object HarfTidy {
                 val (phraseWords, mark) = hit
                 while (out.isNotEmpty() && (
                         out.last() == ' ' || out.last() == ',' || out.last() == '،' ||
-                            (mark.first() in SENTENCE_END_MARKS && (out.last() == '.' || out.last() == ','))
+                            (mark.first() in SENTENCE_END_MARKS && out.last() == '.')
                     )
                 ) {
                     out.deleteCharAt(out.length - 1)
@@ -123,7 +123,7 @@ object HarfTidy {
             }
             i++
         }
-        return out.toString()
+        out.toString()
     }
 
     internal fun fixPersianHamza(text: String): String = mapLines(text) { line ->
@@ -172,7 +172,7 @@ object HarfTidy {
         TWO_WORD_FIXES[word]?.let { replacement ->
             return token.replaceFirst(word, replacement)
         }
-        for (prefix in listOf("نمی", "می")) {
+        for (prefix in MI_PREFIXES) {
             if (word.startsWith(prefix) && word !in MI_EXCEPTIONS) {
                 val rest = word.removePrefix(prefix)
                 if (isKnownVerbRest(rest)) {
@@ -361,6 +361,7 @@ object HarfTidy {
 
     private val NON_JOINING_ENDINGS = setOf('ا', 'آ', 'د', 'ذ', 'ر', 'ز', 'ژ', 'و')
 
+    private val MI_PREFIXES = listOf("نمی", "می")
     private val MI_EXCEPTIONS = setOf("میان", "میدان", "میدانی", "میران")
 
     private val TWO_WORD_FIXES = mapOf(

@@ -53,7 +53,10 @@ object SpeechActivity {
         }
 
         val sorted = db.copyOf().also { it.sort() }
-        val noiseFloor = sorted[(numFrames * 0.1f).toInt().coerceIn(0, numFrames - 1)]
+        val rawFloor = sorted[(numFrames * 0.1f).toInt().coerceIn(0, numFrames - 1)]
+        // Cap the inferred noise floor so continuous speech without long pauses doesn't push
+        // the threshold above normal speech levels and strip out the speaker's voice.
+        val noiseFloor = min(rawFloor, -42f)
         val threshold = max(noiseFloor + 12f, -55f)
         val padFrames = (0.2 / 0.03).roundToInt()
 

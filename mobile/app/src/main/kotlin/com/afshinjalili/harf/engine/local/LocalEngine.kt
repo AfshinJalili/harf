@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.flowOn
 class LocalEngine(
     private val loadRuntime: LocalRuntimeLoader,
     private val language: () -> DictationLanguage = { DictationLanguage.Auto },
+    private val spokenLanguages: () -> List<DictationLanguage> = { DictationLanguage.DEFAULT_SPOKEN },
     private val wordList: () -> List<WordListEntry> = { emptyList() },
     private val tidyOptions: () -> TidyOptions = { TidyOptions() },
     private val beam: Int = AsrModelsHandle.DEFAULT_BEAM,
@@ -37,48 +38,80 @@ class LocalEngine(
 ) : Engine {
 
     override fun transcribe(audio: Flow<ShortArray>): Flow<EngineEvent> = flow {
-        val runtime = loadRuntime.load()
+        var runtime = loadRuntime.load()
         if (pinWorkerThread && workerPinned.compareAndSet(false, true)) {
             runtime.pinFastCores()
         }
 
-        val asr = runtime.asr
-        val lid = runtime.lid
-        val selectedLang = language()
         val words = wordList()
         val contextBias = LocalWordListReplacer.contextBiasString(words)
-        val modelLangs = asr.languages.ifEmpty { listOf("en", "fa") }
-        val requestedCode = selectedLang.tinyasrCode?.takeIf { it in modelLangs }
-        val initialLangs = requestedCode ?: modelLangs.joinToString(",")
-        val initialStart = requestedCode ?: modelLangs.first()
+        val committedPrefix = ArrayList<String>()
+
+        fun joinWithPrefix(current: String): String =
+            (committedPrefix + current).map(String::trim).filter(String::isNotEmpty).joinToString(" ")
+
+        var currentSelectedLang = language()
+        var asr = runtime.asr
+        var lid = runtime.lid
+        var allModelLangs = asr.languages.ifEmpty { listOf("en", "fa") }
+        val preferredCodes = spokenLanguages().mapNotNull { it.tinyasrCode }
+        var modelLangs = preferredCodes.filter { it in allModelLangs }.ifEmpty { allModelLangs }
+        var requestedCode = currentSelectedLang.tinyasrCode?.takeIf { it in allModelLangs }
+        var activeLangs = requestedCode ?: modelLangs.joinToString(",")
+        var initialStart = requestedCode ?: modelLangs.first()
 
         emit(EngineEvent.ActiveEngine(DictationMode.Local))
 
         val transcript = TranscriptBuffer()
         transcript.reset(initialStart)
 
-        var activeLangs = initialLangs
-        var session: AsrSessionHandle? = asr.openSession(
-            langs = activeLangs,
-            startLang = initialStart,
-            beam = beam,
-            lowCpu = false,
-        ).also {
-            if (contextBias != null) it.setContext(contextBias)
-        }
-
-        val pcmBuffer = PcmAccumulator()
-        val lidEnabled = selectedLang == DictationLanguage.Auto && lid != null && modelLangs.size > 1
-        val allowedCsv = modelLangs.joinToString(",")
+        var session: AsrSessionHandle? = null
+        var pcmBuffer = PcmAccumulator()
+        var lidEnabled = currentSelectedLang == DictationLanguage.Auto && lid != null && modelLangs.size > 1
+        var allowedCsv = modelLangs.joinToString(",")
         var lidStep = 0
         var lidConfirmed = false
         var lidConfirmedLang: String? = null
         var lidLastCheckedSamples = 0
 
         try {
+            session = openConfiguredSession(asr, activeLangs, initialStart, contextBias)
             audio.collect { chunk ->
                 currentCoroutineContext().ensureActive()
                 if (chunk.isEmpty()) return@collect
+
+                // Forward-only mid-dictation language switch: preserve words spoken so far and
+                // decode speech from this point onward with the newly selected language/model.
+                val nextSelectedLang = language()
+                if (nextSelectedLang != currentSelectedLang) {
+                    session?.let { active ->
+                        val flushed = active.finish()
+                        transcript.apply(TinyAsrParser.parseEvents(flushed))
+                        transcript.clearOpenPartial()
+                        val committed = transcript.committedText()
+                        if (committed.isNotEmpty()) committedPrefix.add(committed)
+                        active.close()
+                    }
+                    session = null
+                    currentSelectedLang = nextSelectedLang
+                    runtime = loadRuntime.load()
+                    asr = runtime.asr
+                    lid = runtime.lid
+                    allModelLangs = asr.languages.ifEmpty { listOf("en", "fa") }
+                    modelLangs = preferredCodes.filter { it in allModelLangs }.ifEmpty { allModelLangs }
+                    requestedCode = currentSelectedLang.tinyasrCode?.takeIf { it in allModelLangs }
+                    activeLangs = requestedCode ?: modelLangs.joinToString(",")
+                    initialStart = requestedCode ?: modelLangs.first()
+                    transcript.reset(initialStart)
+                    session = openConfiguredSession(asr, activeLangs, initialStart, contextBias)
+                    pcmBuffer = PcmAccumulator()
+                    lidEnabled = currentSelectedLang == DictationLanguage.Auto && lid != null && modelLangs.size > 1
+                    allowedCsv = modelLangs.joinToString(",")
+                    lidStep = 0
+                    lidConfirmed = false
+                    lidConfirmedLang = null
+                    lidLastCheckedSamples = 0
+                }
 
                 emit(EngineEvent.Level(SpeechActivity.rmsLevel(chunk)))
                 pcmBuffer.append(chunk)
@@ -95,7 +128,7 @@ class LocalEngine(
                     if (transcript.apply(TinyAsrParser.parseEvents(raw))) {
                         emit(
                             EngineEvent.Partial(
-                                text = transcript.fullText(),
+                                text = joinWithPrefix(transcript.fullText()),
                                 unstableTail = transcript.unstableTail(),
                                 detectedLanguage = transcript.detectedLanguage,
                             ),
@@ -111,18 +144,19 @@ class LocalEngine(
                     pcmBuffer.totalSamples - lidLastCheckedSamples >= LID_CHECK_INTERVAL_SAMPLES
                 ) {
                     lidLastCheckedSamples = pcmBuffer.totalSamples
-                    val speech = SpeechActivity.extractSpeechOnly(pcmBuffer.toShortArray())
+                    val snapshotPcm = pcmBuffer.toShortArray()
+                    val speech = SpeechActivity.extractSpeechOnly(snapshotPcm)
                     val speechMs = (speech.size * 1000L / SpeechActivity.SAMPLE_RATE).toInt()
                     val nextStepMs = SpeechActivity.LID_STEPS_MS.getOrNull(lidStep)
                     if (nextStepMs != null && speechMs >= nextStepMs) {
-                        val probs = lid.predict(speech, speech.size, allowedCsv, exact = false)
+                        val probs = lid!!.predict(speech, speech.size, allowedCsv, exact = false)
                         while (lidStep < SpeechActivity.LID_STEPS_MS.size &&
                             SpeechActivity.LID_STEPS_MS[lidStep] <= speechMs
                         ) {
                             lidStep++
                         }
                         val verdict = probs?.let {
-                            SpeechActivity.verdict(lid.languages, it, SpeechActivity.minConfidence(speechMs))
+                            SpeechActivity.verdict(lid!!.languages, it, SpeechActivity.minConfidence(speechMs))
                         }
                         if (verdict != null && verdict.sure && verdict.language in modelLangs) {
                             val blockedSwitch = lidConfirmed &&
@@ -134,28 +168,21 @@ class LocalEngine(
                                 if (activeLangs != verdict.language) {
                                     activeLangs = verdict.language
                                     session?.close()
+                                    session = null
                                     transcript.reset(verdict.language)
-                                    val replayed = asr.openSession(
-                                        langs = activeLangs,
-                                        startLang = verdict.language,
-                                        beam = beam,
-                                        lowCpu = false,
-                                    ).also {
-                                        if (contextBias != null) it.setContext(contextBias)
-                                    }
+                                    val replayed = openConfiguredSession(asr, activeLangs, verdict.language, contextBias)
                                     session = replayed
-                                    val fullPcm = pcmBuffer.toShortArray()
                                     var pos = 0
-                                    while (pos < fullPcm.size) {
+                                    while (pos < snapshotPcm.size) {
                                         currentCoroutineContext().ensureActive()
-                                        val n = min(MAX_CHUNK_SAMPLES, fullPcm.size - pos)
-                                        val slice = fullPcm.copyOfRange(pos, pos + n)
+                                        val n = min(MAX_CHUNK_SAMPLES, snapshotPcm.size - pos)
+                                        val slice = snapshotPcm.copyOfRange(pos, pos + n)
                                         transcript.apply(TinyAsrParser.parseEvents(replayed.push(slice, n)))
                                         pos += n
                                     }
                                     emit(
                                         EngineEvent.Partial(
-                                            text = transcript.fullText(),
+                                            text = joinWithPrefix(transcript.fullText()),
                                             unstableTail = transcript.unstableTail(),
                                             detectedLanguage = transcript.detectedLanguage,
                                         ),
@@ -176,9 +203,11 @@ class LocalEngine(
                 val speech = SpeechActivity.extractSpeechOnly(fullPcm)
                 val speechMs = (speech.size * 1000L / SpeechActivity.SAMPLE_RATE).toInt()
                 if (speechMs >= FINAL_LID_MIN_SPEECH_MS) {
-                    val probs = lid.predict(speech, speech.size, allowedCsv, exact = true)
+                    // Use Mode::Fast on mobile: Mode::Exact pads to 30 s (~2.4 s stall on 1 core)
+                    // with minimal accuracy difference, matching desktop harf-core.
+                    val probs = lid!!.predict(speech, speech.size, allowedCsv, exact = false)
                     val minP = min(0.60f, SpeechActivity.minConfidence(speechMs))
-                    val verdict = probs?.let { SpeechActivity.verdict(lid.languages, it, minP) }
+                    val verdict = probs?.let { SpeechActivity.verdict(lid!!.languages, it, minP) }
                     if (verdict != null && verdict.sure && verdict.language in modelLangs && activeLangs != verdict.language) {
                         session?.close()
                         session = null
@@ -189,17 +218,33 @@ class LocalEngine(
                 }
             }
 
+            var preFinishFallback = ""
             if (!usedOfflineReplay) {
                 val active = session
                 session = null
                 if (active != null) {
                     val finalJson = active.finish()
                     transcript.apply(TinyAsrParser.parseEvents(finalJson))
+                    preFinishFallback = transcript.fullText().trim()
                     transcript.clearOpenPartial()
                 }
             }
 
-            val rawFinal = transcript.committedText()
+            var currentSegment = transcript.committedText().ifBlank { preFinishFallback }
+            // Rescue pass: if real non-silent speech was captured yet the active session returned
+            // nothing (e.g. LID locked onto the wrong language or streaming VAD missed a short turn),
+            // retry full-context file transcription across all eligible model languages.
+            if (currentSegment.isBlank() && fullPcm.isNotEmpty() && SpeechActivity.rmsLevel(fullPcm) >= RESCUE_MIN_RMS) {
+                val rescueLangs = requestedCode ?: modelLangs.joinToString(",")
+                val rescueJson = asr.transcribeFile(fullPcm, fullPcm.size, rescueLangs, beam, contextBias)
+                val rescueWords = TinyAsrParser.parseFileChunks(rescueJson)
+                if (rescueWords.isNotEmpty()) {
+                    transcript.replaceWithWords(rescueWords, transcript.detectedLanguage)
+                    currentSegment = transcript.committedText()
+                }
+            }
+
+            val rawFinal = joinWithPrefix(currentSegment)
             val finalText = HarfTidy.tidy(
                 text = rawFinal,
                 options = tidyOptions(),
@@ -211,6 +256,29 @@ class LocalEngine(
             session?.close()
         }
     }.flowOn(computeContext)
+
+    private fun openConfiguredSession(
+        asr: AsrModelsHandle,
+        langs: String,
+        startLang: String,
+        contextBias: String?,
+    ): AsrSessionHandle {
+        val created = asr.openSession(
+            langs = langs,
+            startLang = startLang,
+            beam = beam,
+            lowCpu = true,
+        )
+        if (contextBias != null) {
+            try {
+                created.setContext(contextBias)
+            } catch (t: Throwable) {
+                created.close()
+                throw t
+            }
+        }
+        return created
+    }
 
     private class PcmAccumulator {
         private val chunks = ArrayList<ShortArray>()
@@ -246,6 +314,7 @@ class LocalEngine(
         const val MAX_CHUNK_SAMPLES = 5_120 // 320 ms at 16 kHz
         const val LID_CHECK_INTERVAL_SAMPLES = 8_000 // 0.5 s at 16 kHz
         const val FINAL_LID_MIN_SPEECH_MS = 500
+        const val RESCUE_MIN_RMS = 0.03f
         const val MAX_BUFFERED_SAMPLES = 16_000 * 180 // cap replay buffer at 3 minutes
 
         val workerPinned = AtomicBoolean(false)

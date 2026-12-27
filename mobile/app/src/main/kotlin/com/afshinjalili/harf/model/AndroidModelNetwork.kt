@@ -7,6 +7,8 @@ import com.afshinjalili.harf.io.awaitResponse
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -42,12 +44,20 @@ class OkHttpArtifactFetcher(
 
     override suspend fun fetch(url: String, consume: suspend (body: InputStream, contentLength: Long) -> Unit) {
         val request = Request.Builder().url(url).get().build()
-        client.newCall(request).awaitResponse().use { res ->
-            if (!res.isSuccessful) {
-                throw HttpStatusException(res.code, "HTTP ${res.code} fetching $url")
+        val call = client.newCall(request)
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        try {
+            call.awaitResponse().use { res ->
+                if (!res.isSuccessful) {
+                    throw HttpStatusException(res.code, "HTTP ${res.code} fetching $url")
+                }
+                val body = res.body ?: throw IOException("Empty response body for $url")
+                consume(body.byteStream(), body.contentLength())
             }
-            val body = res.body ?: throw IOException("Empty response body for $url")
-            consume(body.byteStream(), body.contentLength())
+        } finally {
+            cancelHandle?.dispose()
         }
     }
 }

@@ -142,6 +142,47 @@ class DictationControllerTest {
     }
 
     @Test
+    fun `when field exposes a hint without selection (like Telegram), Insert pastes without prepending hint text`() = runTest {
+        val clipboard = FakeClipboard("copied earlier")
+        val field = FakeTargetField(
+            text = "Message",
+            clipboard = clipboard,
+            preferPaste = true,
+            clearsHintOnPaste = true,
+        )
+
+        insertInto(field, clipboard)
+
+        assertEquals(FINAL, field.text)
+        assertEquals(1, field.writes)
+        assertEquals("copied earlier", clipboard.content)
+    }
+
+    @Test
+    fun `finishToClipboard copies final text without modifying the target field`() = runTest {
+        val field = FakeTargetField(text = "existing")
+        val copied = mutableListOf<String>()
+        val dictation = DictationController(
+            scope = backgroundScope,
+            engine = StandInEngine(words = WORDS, pace = 1.seconds),
+            microphone = FakeMicrophone(),
+            insertion = Insertion(FakeClipboard()),
+            onCopyOnly = { copied.add(it) },
+        )
+        dictation.targetFound(field)
+        dictation.start()
+        advanceTimeBy(1.seconds)
+
+        dictation.finishToClipboard()
+        advanceTimeBy(10.seconds)
+
+        assertEquals(listOf(FINAL), copied)
+        assertEquals("existing", field.text)
+        assertEquals(0, field.writes)
+        assertEquals(DictationState.Ready, dictation.state.value)
+    }
+
+    @Test
     fun `a field that turned sensitive is refused, with nothing written anywhere or recorded to history`() = runTest {
         val clipboard = FakeClipboard("copied earlier")
         val recorded = mutableListOf<String>()
@@ -349,20 +390,28 @@ class FakeTargetField(
     private val paste: Answer = Answer.Works,
     private val setText: Answer = Answer.Works,
     private val vanishesOnWrite: Boolean = false,
+    private var preferPaste: Boolean = false,
+    private val clearsHintOnPaste: Boolean = false,
 ) : TargetField {
     var writes = 0
         private set
     private var gone = false
 
     override fun kind() = if (gone) null else FieldKind(isPassword, inputType)
-    override fun read() = kind()?.let { FieldSnapshot(text, selectionStart, selectionEnd, it) }
+    override fun read() = kind()?.let { FieldSnapshot(text, selectionStart, selectionEnd, it, preferPaste = preferPaste) }
 
     override fun paste(): Boolean {
         val clip = clipboard?.content
         if (!accepts(paste) || clip == null) return false
         if (paste == Answer.Ignored) return true
-        write(text.substring(0, selectionStart) + clip + text.substring(selectionEnd))
-        setCursor(selectionStart + clip.length)
+        if (clearsHintOnPaste && preferPaste) {
+            preferPaste = false
+            write(clip)
+            setCursor(clip.length)
+        } else {
+            write(text.substring(0, selectionStart) + clip + text.substring(selectionEnd))
+            setCursor(selectionStart + clip.length)
+        }
         return true
     }
 

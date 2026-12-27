@@ -118,12 +118,18 @@ class GeminiRestClient(
         language: DictationLanguage,
         enableCleanup: Boolean,
         wordList: List<WordListEntry>,
+        spokenLanguages: List<DictationLanguage> = DictationLanguage.DEFAULT_SPOKEN,
     ): String {
         val systemPrompt = if (enableCleanup) buildCleanupPrompt(wordList) else VERBATIM_PROMPT
-        val langInstruction = when (language) {
-            DictationLanguage.Auto -> "It is Persian, English, or both mixed; write each word in the language it was spoken in (Persian in Persian script)."
-            DictationLanguage.Persian -> "It is spoken in Persian; write it in Persian script."
-            DictationLanguage.English -> "It is spoken in English; write it in English."
+        val enabledSpoken = DictationLanguage.normalizeSpoken(spokenLanguages)
+        val langInstruction = when {
+            language == DictationLanguage.Auto -> {
+                val names = enabledSpoken.joinToString(", ") { it.englishName }
+                val persianNote = if (DictationLanguage.Persian in enabledSpoken) " (Persian in Persian script)" else ""
+                "It may be in $names, or mixed; write each word in the language it was spoken in$persianNote."
+            }
+            language == DictationLanguage.Persian -> "It is spoken in Persian; write it in Persian script."
+            else -> "It is spoken in ${language.englishName}; write it in ${language.englishName}."
         }
         val instruction = buildString {
             append("Transcribe this recording exactly as spoken. ")
@@ -217,7 +223,7 @@ class GeminiRestClient(
     ): String = withContext(Dispatchers.IO) {
         val genConfig = buildJsonObject {
             put("temperature", 0)
-            if (Regex("gemini-[3-9]").containsMatchIn(model)) {
+            if (GEMINI_3_PLUS_REGEX.containsMatchIn(model)) {
                 put("thinkingConfig", buildJsonObject { put("thinkingLevel", "minimal") })
             }
         }
@@ -277,12 +283,14 @@ class GeminiRestClient(
         const val DEFAULT_LIVE_MODEL = "gemini-transcribe-live-1"
         val DEFAULT_CLEANUP_MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val GEMINI_3_PLUS_REGEX = Regex("gemini-[3-9]")
         private const val VERBATIM_PROMPT = "You transcribe dictation verbatim."
 
-        /** Guard against the model answering or rewriting instead of cleaning the transcript. */
+        /** Guard against the model answering, truncating, or rewriting instead of cleaning the transcript. */
         internal fun isSaneCleanupOutput(raw: String, cleaned: String): Boolean {
             if (cleaned.isBlank()) return false
-            val minLen = (raw.length * 0.4).toInt()
+            val minRatio = if (raw.length >= 40) 0.65 else 0.4
+            val minLen = (raw.length * minRatio).toInt()
             val maxLen = (raw.length * 1.6).toInt() + 40
             return cleaned.length in minLen..maxLen
         }

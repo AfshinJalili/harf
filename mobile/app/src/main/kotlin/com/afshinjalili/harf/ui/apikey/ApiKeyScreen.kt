@@ -2,9 +2,12 @@ package com.afshinjalili.harf.ui.apikey
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -39,7 +42,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.afshinjalili.harf.R
 import com.afshinjalili.harf.engine.online.ApiKeyCheckResult
 import com.afshinjalili.harf.engine.online.GeminiRestClient
-import com.afshinjalili.harf.ui.setup.OnboardingStepHeader
+import com.afshinjalili.harf.ui.setup.ONBOARDING_CTA_HEIGHT
+import com.afshinjalili.harf.ui.setup.OnboardingScaffold
 import com.afshinjalili.harf.ui.theme.HarfShape
 import com.afshinjalili.harf.ui.theme.HarfSize
 import com.afshinjalili.harf.ui.theme.HarfSpacing
@@ -65,22 +69,171 @@ fun ApiKeyScreen(
 ) {
     var revealKey by remember { mutableStateOf(false) }
 
-    Surface(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(HarfSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HarfSpacing.lg),
-        ) {
-            if (onboardingFooter) {
-                OnboardingStepHeader(step = 3, totalSteps = 3, onBack = onBack)
-                Text(
-                    stringResource(R.string.api_key_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.semantics { heading() },
+    val keyFormBody: @Composable ColumnScope.() -> Unit = {
+        Text(
+            stringResource(R.string.api_key_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedButton(onClick = onOpenAiStudio) {
+            Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, Modifier.size(HarfSize.iconSm))
+            Text(stringResource(R.string.api_key_get), Modifier.padding(start = HarfSpacing.sm))
+        }
+
+        OutlinedTextField(
+            value = keyInput,
+            onValueChange = onKeyInputChange,
+            label = { Text(stringResource(R.string.api_key_field_label)) },
+            placeholder = { Text(stringResource(R.string.api_key_placeholder)) },
+            singleLine = true,
+            visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (keyInput.isNotEmpty()) {
+                        TextButton(onClick = { revealKey = !revealKey }) {
+                            Text(stringResource(if (revealKey) R.string.action_hide else R.string.action_show))
+                        }
+                    }
+                    TextButton(onClick = onPasteFromClipboard) {
+                        Text(stringResource(R.string.action_paste))
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (checking) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
+            ) {
+                CircularProgressIndicator(Modifier.size(HarfSize.iconSm), strokeWidth = HarfSpacing.xxs)
+                Text(stringResource(R.string.api_key_checking), style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (checkResult != null) {
+            val (containerColor, contentColor, message) = when (checkResult) {
+                is ApiKeyCheckResult.Valid -> Triple(
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.onPrimaryContainer,
+                    stringResource(R.string.api_key_valid, checkResult.model),
                 )
-            } else {
+                ApiKeyCheckResult.Invalid -> Triple(
+                    MaterialTheme.colorScheme.errorContainer,
+                    MaterialTheme.colorScheme.onErrorContainer,
+                    stringResource(R.string.api_key_invalid),
+                )
+                ApiKeyCheckResult.QuotaExceeded -> Triple(
+                    MaterialTheme.colorScheme.secondaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
+                    stringResource(R.string.api_key_quota),
+                )
+                is ApiKeyCheckResult.NetworkError -> Triple(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    MaterialTheme.colorScheme.onSurface,
+                    stringResource(R.string.api_key_network_error),
+                )
+            }
+            Surface(
+                color = containerColor,
+                contentColor = contentColor,
+                shape = HarfShape.md,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(HarfSpacing.md),
+                )
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = HarfShape.md,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(HarfSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(HarfSpacing.xs),
+            ) {
+                Text(stringResource(R.string.api_key_privacy_title), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(R.string.api_key_privacy_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (hasSavedKey) {
+            TextButton(onClick = onClear) {
+                Text(stringResource(R.string.action_clear), color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    if (onboardingFooter && onSkipOnboarding != null) {
+        OnboardingScaffold(
+            step = 4,
+            totalSteps = 4,
+            onBack = onBack,
+            onSkip = onSkipOnboarding,
+            modifier = modifier,
+            bottomBar = {
+                if (keyInput.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilledTonalButton(
+                            onClick = onVerify,
+                            enabled = !checking,
+                            modifier = Modifier.heightIn(min = ONBOARDING_CTA_HEIGHT),
+                        ) {
+                            Text(stringResource(R.string.api_key_verify))
+                        }
+                        Button(
+                            onClick = onSave,
+                            enabled = !checking,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = ONBOARDING_CTA_HEIGHT),
+                        ) {
+                            Text(stringResource(R.string.onboarding_save_and_start))
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onSkipOnboarding,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = ONBOARDING_CTA_HEIGHT),
+                    ) {
+                        Text(stringResource(R.string.onboarding_do_later))
+                    }
+                }
+            },
+        ) {
+            Text(
+                stringResource(R.string.api_key_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            keyFormBody()
+        }
+    } else {
+        Surface(modifier = modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(HarfSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(HarfSpacing.lg),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
@@ -97,136 +250,26 @@ fun ApiKeyScreen(
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-            }
 
-            Text(
-                stringResource(R.string.api_key_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                keyFormBody()
 
-            OutlinedButton(onClick = onOpenAiStudio) {
-                Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, Modifier.size(HarfSize.iconSm))
-                Text(stringResource(R.string.api_key_get), Modifier.padding(start = HarfSpacing.sm))
-            }
-
-            OutlinedTextField(
-                value = keyInput,
-                onValueChange = onKeyInputChange,
-                label = { Text(stringResource(R.string.api_key_field_label)) },
-                placeholder = { Text(stringResource(R.string.api_key_placeholder)) },
-                singleLine = true,
-                visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (keyInput.isNotEmpty()) {
-                            TextButton(onClick = { revealKey = !revealKey }) {
-                                Text(stringResource(if (revealKey) R.string.action_hide else R.string.action_show))
-                            }
-                        }
-                        TextButton(onClick = onPasteFromClipboard) {
-                            Text(stringResource(R.string.action_paste))
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (checking) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
                 ) {
-                    CircularProgressIndicator(Modifier.size(HarfSize.iconSm), strokeWidth = HarfSpacing.xxs)
-                    Text(stringResource(R.string.api_key_checking), style = MaterialTheme.typography.bodyMedium)
-                }
-            } else if (checkResult != null) {
-                val (containerColor, contentColor, message) = when (checkResult) {
-                    is ApiKeyCheckResult.Valid -> Triple(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                        stringResource(R.string.api_key_valid, checkResult.model),
-                    )
-                    ApiKeyCheckResult.Invalid -> Triple(
-                        MaterialTheme.colorScheme.errorContainer,
-                        MaterialTheme.colorScheme.onErrorContainer,
-                        stringResource(R.string.api_key_invalid),
-                    )
-                    ApiKeyCheckResult.QuotaExceeded -> Triple(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
-                        stringResource(R.string.api_key_quota),
-                    )
-                    is ApiKeyCheckResult.NetworkError -> Triple(
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                        MaterialTheme.colorScheme.onSurface,
-                        stringResource(R.string.api_key_network_error),
-                    )
-                }
-                Surface(
-                    color = containerColor,
-                    contentColor = contentColor,
-                    shape = HarfShape.md,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(HarfSpacing.md),
-                    )
-                }
-            }
-
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = HarfShape.md,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(HarfSpacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(HarfSpacing.xs),
-                ) {
-                    Text(stringResource(R.string.api_key_privacy_title), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        stringResource(R.string.api_key_privacy_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
-            ) {
-                FilledTonalButton(
-                    onClick = onVerify,
-                    enabled = keyInput.isNotBlank() && !checking,
-                ) {
-                    Text(stringResource(R.string.api_key_verify))
-                }
-                Button(
-                    onClick = onSave,
-                    enabled = keyInput.isNotBlank() && !checking,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            }
-
-            if (hasSavedKey) {
-                TextButton(onClick = onClear) {
-                    Text(stringResource(R.string.action_clear), color = MaterialTheme.colorScheme.error)
-                }
-            }
-
-            if (onboardingFooter && onSkipOnboarding != null) {
-                TextButton(
-                    onClick = onSkipOnboarding,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.action_later))
+                    FilledTonalButton(
+                        onClick = onVerify,
+                        enabled = keyInput.isNotBlank() && !checking,
+                    ) {
+                        Text(stringResource(R.string.api_key_verify))
+                    }
+                    Button(
+                        onClick = onSave,
+                        enabled = keyInput.isNotBlank() && !checking,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.action_save))
+                    }
                 }
             }
         }

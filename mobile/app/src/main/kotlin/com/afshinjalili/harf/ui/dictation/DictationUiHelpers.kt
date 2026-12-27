@@ -8,8 +8,17 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import com.afshinjalili.harf.MainActivity
 import com.afshinjalili.harf.R
 import com.afshinjalili.harf.dictation.DictationState
@@ -99,3 +108,25 @@ fun Context.performDictationHaptic(enabled: Boolean) {
 fun Context.isReduceMotionEnabled(): Boolean = runCatching {
     Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 }.getOrDefault(false)
+
+/** Soft top alpha fade when a scrollable transcript box has scrolled past its first line. */
+internal fun Modifier.topScrollFade(scrollState: ScrollState): Modifier =
+    if (scrollState.value <= 0) {
+        this
+    } else {
+        this
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                val fadeHeight = 18.dp.toPx().coerceAtMost(size.height * 0.35f)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black,
+                        startY = 0f,
+                        endY = fadeHeight,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
+    }

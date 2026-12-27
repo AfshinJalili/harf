@@ -8,11 +8,124 @@ enum class DictationMode {
     Online,
 }
 
-/** Language preference for recognition. Auto detects Persian and English automatically. */
-enum class DictationLanguage(val tinyasrCode: String?, val bcp47Hints: List<String>) {
-    Auto(tinyasrCode = null, bcp47Hints = listOf("fa-IR", "en-US")),
-    Persian(tinyasrCode = "fa", bcp47Hints = listOf("fa-IR")),
-    English(tinyasrCode = "en", bcp47Hints = listOf("en-US")),
+/**
+ * Language preference for recognition. [Auto] detects automatically across the user's enabled
+ * spoken languages; specific values lock recognition to one language.
+ */
+enum class DictationLanguage(
+    val tinyasrCode: String?,
+    val bcp47Hints: List<String>,
+    val chipLabel: String,
+    val nativeName: String,
+    val englishName: String,
+) {
+    Auto(
+        tinyasrCode = null,
+        bcp47Hints = listOf("fa-IR", "en-US"),
+        chipLabel = "Auto",
+        nativeName = "Auto",
+        englishName = "Auto",
+    ),
+    Persian(
+        tinyasrCode = "fa",
+        bcp47Hints = listOf("fa-IR"),
+        chipLabel = "فارسی",
+        nativeName = "فارسی",
+        englishName = "Persian",
+    ),
+    English(
+        tinyasrCode = "en",
+        bcp47Hints = listOf("en-US"),
+        chipLabel = "EN",
+        nativeName = "English",
+        englishName = "English",
+    ),
+    Turkish(
+        tinyasrCode = "tr",
+        bcp47Hints = listOf("tr-TR"),
+        chipLabel = "TR",
+        nativeName = "Türkçe",
+        englishName = "Turkish",
+    ),
+    Azerbaijani(
+        tinyasrCode = "az",
+        bcp47Hints = listOf("az-AZ"),
+        chipLabel = "AZ",
+        nativeName = "Azərbaycan",
+        englishName = "Azerbaijani",
+    ),
+    Arabic(
+        tinyasrCode = "ar",
+        bcp47Hints = listOf("ar-SA"),
+        chipLabel = "AR",
+        nativeName = "العربية",
+        englishName = "Arabic",
+    ),
+    German(
+        tinyasrCode = "de",
+        bcp47Hints = listOf("de-DE"),
+        chipLabel = "DE",
+        nativeName = "Deutsch",
+        englishName = "German",
+    ),
+    French(
+        tinyasrCode = "fr",
+        bcp47Hints = listOf("fr-FR"),
+        chipLabel = "FR",
+        nativeName = "Français",
+        englishName = "French",
+    ),
+    Spanish(
+        tinyasrCode = "es",
+        bcp47Hints = listOf("es-ES"),
+        chipLabel = "ES",
+        nativeName = "Español",
+        englishName = "Spanish",
+    ),
+    Italian(
+        tinyasrCode = "it",
+        bcp47Hints = listOf("it-IT"),
+        chipLabel = "IT",
+        nativeName = "Italiano",
+        englishName = "Italian",
+    ),
+    Portuguese(
+        tinyasrCode = "pt",
+        bcp47Hints = listOf("pt-PT"),
+        chipLabel = "PT",
+        nativeName = "Português",
+        englishName = "Portuguese",
+    );
+
+    companion object {
+        val DEFAULT_SPOKEN: List<DictationLanguage> = listOf(Persian, English)
+        val ALL_SPOKEN: List<DictationLanguage> = listOf(
+            Persian,
+            English,
+            Turkish,
+            Azerbaijani,
+            Arabic,
+            German,
+            French,
+            Spanish,
+            Italian,
+            Portuguese,
+        )
+
+        fun normalizeSpoken(languages: Collection<DictationLanguage>): List<DictationLanguage> {
+            val filtered = ALL_SPOKEN.filter { it in languages }
+            return filtered.ifEmpty { DEFAULT_SPOKEN }
+        }
+
+        fun effectiveBcp47Hints(
+            selected: DictationLanguage,
+            spoken: List<DictationLanguage> = DEFAULT_SPOKEN,
+        ): List<String> = if (selected == Auto) {
+            normalizeSpoken(spoken).flatMap { it.bcp47Hints }.distinct()
+        } else {
+            selected.bcp47Hints
+        }
+    }
 }
 
 /** Which post-speech pass is running before Insertion. */

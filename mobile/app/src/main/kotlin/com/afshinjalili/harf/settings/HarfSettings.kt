@@ -33,6 +33,19 @@ enum class StartGesture {
     HoldOnly,
 }
 
+enum class BubbleVisibility {
+    /** Show the floating button only when a text field is focused and the keyboard is open. */
+    WhenTyping,
+    /** Keep the floating button docked on screen everywhere for quick dictation & copy. */
+    Always,
+}
+
+enum class BubbleSize(val scale: Float) {
+    Small(0.84f),
+    Medium(1.0f),
+    Large(1.18f),
+}
+
 enum class ThemeMode {
     System,
     Light,
@@ -46,14 +59,22 @@ enum class AppLanguage(val tag: String?) {
 }
 
 @Serializable
-data class BubbleOffset(val dxPx: Int, val dyPx: Int)
+data class BubblePosition(
+    val xPx: Int,
+    val yPx: Int,
+    val dockLeft: Boolean? = null,
+    val yFraction: Float? = null,
+)
 
 /** All user-facing Harf mobile settings (excluding secrets, which live in ApiKeyStore). */
 data class HarfSettings(
     val mode: DictationMode = DictationMode.Local,
     val language: DictationLanguage = DictationLanguage.Auto,
+    val spokenLanguages: List<DictationLanguage> = DictationLanguage.DEFAULT_SPOKEN,
     val activeModelId: String = SpeechModelCatalog.DEFAULT_MODEL_ID,
     val bubbleEnabled: Boolean = true,
+    val bubbleVisibility: BubbleVisibility = BubbleVisibility.WhenTyping,
+    val bubbleSize: BubbleSize = BubbleSize.Medium,
     val cleanupEnabled: Boolean = true,
     val offlineFallbackEnabled: Boolean = true,
     val wifiOnlyDownload: Boolean = true,
@@ -68,7 +89,7 @@ data class HarfSettings(
     val appLanguage: AppLanguage = AppLanguage.System,
     val onboardingCompleted: Boolean = false,
     val excludedPackages: Set<String> = emptySet(),
-    val bubbleOffsets: Map<String, BubbleOffset> = emptyMap(),
+    val bubblePosition: BubblePosition? = null,
 ) {
     fun tidyOptions(): TidyOptions = TidyOptions(
         halfSpaces = halfSpacesEnabled,
@@ -86,8 +107,12 @@ interface SettingsStore {
 
     fun setMode(mode: DictationMode)
     fun setLanguage(language: DictationLanguage)
+    fun setSpokenLanguages(languages: List<DictationLanguage>)
+    fun toggleSpokenLanguage(language: DictationLanguage)
     fun setActiveModelId(modelId: String)
     fun setBubbleEnabled(enabled: Boolean)
+    fun setBubbleVisibility(visibility: BubbleVisibility)
+    fun setBubbleSize(size: BubbleSize)
     fun setCleanupEnabled(enabled: Boolean)
     fun setOfflineFallbackEnabled(enabled: Boolean)
     fun setWifiOnlyDownload(wifiOnly: Boolean)
@@ -102,7 +127,7 @@ interface SettingsStore {
     fun setAppLanguage(language: AppLanguage)
     fun setOnboardingCompleted(completed: Boolean)
     fun toggleExcludedPackage(packageName: String)
-    fun setBubbleOffset(packageName: String, offset: BubbleOffset)
+    fun setBubblePosition(position: BubblePosition)
 }
 
 private val Context.harfDataStore: DataStore<Preferences> by preferencesDataStore(name = "harf_settings")
@@ -137,6 +162,45 @@ class AndroidSettingsStore(
         { prefs -> prefs[KEY_LANGUAGE] = language.name },
     )
 
+    override fun setSpokenLanguages(languages: List<DictationLanguage>) {
+        val normalized = DictationLanguage.normalizeSpoken(languages)
+        val encoded = normalized.joinToString(",") { it.name }
+        mutableState.update { current ->
+            val nextLang = reconcileActiveLanguage(current.language, normalized)
+            current.copy(spokenLanguages = normalized, language = nextLang)
+        }
+        scope.launch {
+            dataStore.edit { prefs ->
+                prefs[KEY_SPOKEN_LANGUAGES] = encoded
+                val currentLang = prefs[KEY_LANGUAGE]?.let { runCatching { DictationLanguage.valueOf(it) }.getOrNull() }
+                    ?: DictationLanguage.Auto
+                prefs[KEY_LANGUAGE] = reconcileActiveLanguage(currentLang, normalized).name
+            }
+        }
+    }
+
+    override fun toggleSpokenLanguage(language: DictationLanguage) {
+        if (language == DictationLanguage.Auto) return
+        val current = mutableState.value.spokenLanguages
+        val next = if (language in current) {
+            if (current.size <= 1) return
+            current.filterNot { it == language }
+        } else {
+            current + language
+        }
+        setSpokenLanguages(next)
+    }
+
+    private fun reconcileActiveLanguage(
+        active: DictationLanguage,
+        spoken: List<DictationLanguage>,
+    ): DictationLanguage = when {
+        spoken.size == 1 -> spoken.first()
+        active == DictationLanguage.Auto -> DictationLanguage.Auto
+        active in spoken -> active
+        else -> DictationLanguage.Auto
+    }
+
     override fun setActiveModelId(modelId: String) = update(
         { it.copy(activeModelId = modelId) },
         { prefs -> prefs[KEY_ACTIVE_MODEL] = modelId },
@@ -145,6 +209,16 @@ class AndroidSettingsStore(
     override fun setBubbleEnabled(enabled: Boolean) = update(
         { it.copy(bubbleEnabled = enabled) },
         { prefs -> prefs[KEY_BUBBLE_ENABLED] = enabled },
+    )
+
+    override fun setBubbleVisibility(visibility: BubbleVisibility) = update(
+        { it.copy(bubbleVisibility = visibility) },
+        { prefs -> prefs[KEY_BUBBLE_VISIBILITY] = visibility.name },
+    )
+
+    override fun setBubbleSize(size: BubbleSize) = update(
+        { it.copy(bubbleSize = size) },
+        { prefs -> prefs[KEY_BUBBLE_SIZE] = size.name },
     )
 
     override fun setCleanupEnabled(enabled: Boolean) = update(
@@ -230,19 +304,10 @@ class AndroidSettingsStore(
         }
     }
 
-    override fun setBubbleOffset(packageName: String, offset: BubbleOffset) {
-        mutableState.update { current ->
-            current.copy(bubbleOffsets = current.bubbleOffsets + (packageName to offset))
-        }
-        scope.launch {
-            dataStore.edit { prefs ->
-                val current = prefs[KEY_BUBBLE_OFFSETS]?.let { raw ->
-                    runCatching { json.decodeFromString<Map<String, BubbleOffset>>(raw) }.getOrNull()
-                } ?: emptyMap()
-                prefs[KEY_BUBBLE_OFFSETS] = json.encodeToString(current + (packageName to offset))
-            }
-        }
-    }
+    override fun setBubblePosition(position: BubblePosition) = update(
+        { it.copy(bubblePosition = position) },
+        { prefs -> prefs[KEY_BUBBLE_POSITION] = json.encodeToString(position) },
+    )
 
     private fun update(
         inMemory: (HarfSettings) -> HarfSettings,
@@ -257,10 +322,22 @@ class AndroidSettingsStore(
     private fun fromPreferences(prefs: Preferences): HarfSettings {
         val mode = prefs[KEY_MODE]?.let { runCatching { DictationMode.valueOf(it) }.getOrNull() }
             ?: DictationMode.Local
+        val spoken = prefs[KEY_SPOKEN_LANGUAGES]
+            ?.split(",")
+            ?.mapNotNull { token -> runCatching { DictationLanguage.valueOf(token.trim()) }.getOrNull() }
+            ?.let(DictationLanguage::normalizeSpoken)
+            ?: DictationLanguage.DEFAULT_SPOKEN
         val lang = prefs[KEY_LANGUAGE]?.let { runCatching { DictationLanguage.valueOf(it) }.getOrNull() }
-            ?: DictationLanguage.Auto
+            ?.let { reconcileActiveLanguage(it, spoken) }
+            ?: if (spoken.size == 1) spoken.first() else DictationLanguage.Auto
         val activeModel = prefs[KEY_ACTIVE_MODEL]?.takeIf { SpeechModelCatalog.find(it) != null }
             ?: SpeechModelCatalog.DEFAULT_MODEL_ID
+        val bubbleVisibility = prefs[KEY_BUBBLE_VISIBILITY]
+            ?.let { runCatching { BubbleVisibility.valueOf(it) }.getOrNull() }
+            ?: BubbleVisibility.WhenTyping
+        val bubbleSize = prefs[KEY_BUBBLE_SIZE]
+            ?.let { runCatching { BubbleSize.valueOf(it) }.getOrNull() }
+            ?: BubbleSize.Medium
         val gesture = prefs[KEY_START_GESTURE]?.let { runCatching { StartGesture.valueOf(it) }.getOrNull() }
             ?: StartGesture.TapAndHold
         val digits = prefs[KEY_DIGIT_STYLE]?.let { runCatching { DigitStyle.valueOf(it) }.getOrNull() }
@@ -269,14 +346,17 @@ class AndroidSettingsStore(
             ?: ThemeMode.System
         val appLang = prefs[KEY_APP_LANGUAGE]?.let { runCatching { AppLanguage.valueOf(it) }.getOrNull() }
             ?: AppLanguage.System
-        val offsets = prefs[KEY_BUBBLE_OFFSETS]?.let { raw ->
-            runCatching { json.decodeFromString<Map<String, BubbleOffset>>(raw) }.getOrNull()
-        } ?: emptyMap()
+        val position = prefs[KEY_BUBBLE_POSITION]?.let { raw ->
+            runCatching { json.decodeFromString<BubblePosition>(raw) }.getOrNull()
+        }
         return HarfSettings(
             mode = mode,
             language = lang,
+            spokenLanguages = spoken,
             activeModelId = activeModel,
             bubbleEnabled = prefs[KEY_BUBBLE_ENABLED] ?: true,
+            bubbleVisibility = bubbleVisibility,
+            bubbleSize = bubbleSize,
             cleanupEnabled = prefs[KEY_CLEANUP_ENABLED] ?: true,
             offlineFallbackEnabled = prefs[KEY_OFFLINE_FALLBACK] ?: true,
             wifiOnlyDownload = prefs[KEY_WIFI_ONLY] ?: true,
@@ -291,15 +371,18 @@ class AndroidSettingsStore(
             appLanguage = appLang,
             onboardingCompleted = prefs[KEY_ONBOARDING_DONE] ?: false,
             excludedPackages = prefs[KEY_EXCLUDED_PACKAGES] ?: emptySet(),
-            bubbleOffsets = offsets,
+            bubblePosition = position,
         )
     }
 
     private companion object {
         val KEY_MODE = stringPreferencesKey("mode")
         val KEY_LANGUAGE = stringPreferencesKey("language")
+        val KEY_SPOKEN_LANGUAGES = stringPreferencesKey("spoken_languages")
         val KEY_ACTIVE_MODEL = stringPreferencesKey("active_model_id")
         val KEY_BUBBLE_ENABLED = booleanPreferencesKey("bubble_enabled")
+        val KEY_BUBBLE_VISIBILITY = stringPreferencesKey("bubble_visibility")
+        val KEY_BUBBLE_SIZE = stringPreferencesKey("bubble_size")
         val KEY_CLEANUP_ENABLED = booleanPreferencesKey("cleanup_enabled")
         val KEY_OFFLINE_FALLBACK = booleanPreferencesKey("offline_fallback")
         val KEY_WIFI_ONLY = booleanPreferencesKey("wifi_only_download")
@@ -314,6 +397,6 @@ class AndroidSettingsStore(
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
         val KEY_ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val KEY_EXCLUDED_PACKAGES = stringSetPreferencesKey("excluded_packages")
-        val KEY_BUBBLE_OFFSETS = stringPreferencesKey("bubble_offsets")
+        val KEY_BUBBLE_POSITION = stringPreferencesKey("bubble_position")
     }
 }

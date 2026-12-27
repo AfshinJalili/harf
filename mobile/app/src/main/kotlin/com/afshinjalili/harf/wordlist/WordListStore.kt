@@ -4,6 +4,7 @@ import com.afshinjalili.harf.io.writeTextAtomically
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,20 +24,23 @@ class WordListStore(
         ignoreUnknownKeys = true
         prettyPrint = false
     }
-    private val lock = Any()
+    private val stateLock = Any()
+    private val diskLock = Any()
     private var loadedFromDisk = false
     private val deletedBeforeLoad = mutableSetOf<String>()
     private val mutableEntries = MutableStateFlow(emptyList<WordListEntry>())
     val entries: StateFlow<List<WordListEntry>> = mutableEntries.asStateFlow()
+    private val loadJob: Job?
 
     init {
         if (ioScope != null) {
-            ioScope.launch {
-                synchronized(lock) {
+            loadJob = ioScope.launch {
+                val loaded = synchronized(diskLock) { loadFromDisk() }
+                synchronized(stateLock) {
                     if (!loadedFromDisk) {
-                        val loaded = loadFromDisk().filterNot { it.id in deletedBeforeLoad }
+                        val filtered = loaded.filterNot { it.id in deletedBeforeLoad }
                         val early = mutableEntries.value
-                        val merged = if (early.isEmpty()) loaded else (early + loaded).distinctBy { it.id }
+                        val merged = if (early.isEmpty()) filtered else (early + filtered).distinctBy { it.id }
                         mutableEntries.value = merged
                         deletedBeforeLoad.clear()
                         loadedFromDisk = true
@@ -44,6 +48,7 @@ class WordListStore(
                 }
             }
         } else {
+            loadJob = null
             mutableEntries.value = loadFromDisk()
             loadedFromDisk = true
         }
@@ -80,15 +85,23 @@ class WordListStore(
     }
 
     private fun mutate(transform: (List<WordListEntry>) -> List<WordListEntry>) {
-        synchronized(lock) {
+        synchronized(stateLock) {
             mutableEntries.value = transform(mutableEntries.value)
         }
         val writeTask = {
-            synchronized(lock) {
-                storageFile.writeTextAtomically(json.encodeToString(mutableEntries.value))
+            synchronized(diskLock) {
+                val snapshot = synchronized(stateLock) { mutableEntries.value }
+                storageFile.writeTextAtomically(json.encodeToString(snapshot))
             }
         }
-        if (ioScope != null) ioScope.launch { writeTask() } else writeTask()
+        if (ioScope != null) {
+            ioScope.launch {
+                loadJob?.join()
+                writeTask()
+            }
+        } else {
+            writeTask()
+        }
     }
 
     private fun loadFromDisk(): List<WordListEntry> {

@@ -20,6 +20,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,7 +38,17 @@ data class SpeechModelsState(
 sealed interface ModelTransferState {
     data object Idle : ModelTransferState
     data class WaitingForWifi(val modelId: String) : ModelTransferState
-    data class Downloading(val modelId: String, val downloadedBytes: Long, val totalBytes: Long) : ModelTransferState
+    data class Downloading(val modelId: String, val downloadedBytes: Long, val totalBytes: Long) : ModelTransferState {
+        val fraction: Float
+            get() = if (totalBytes > 0L) {
+                (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+
+        val percent: Int
+            get() = (fraction * 100f).toInt().coerceIn(0, 100)
+    }
     data class Verifying(val modelId: String) : ModelTransferState
     data class Failed(val modelId: String, val reason: DownloadFailure) : ModelTransferState
 }
@@ -85,6 +96,7 @@ class SpeechModelDownloader(
     val state: StateFlow<SpeechModelsState> = mutableState.asStateFlow()
 
     private var activeDownloadJob: Job? = null
+    private var activeDownloadModelId: String? = null
     private var activeDeleteJob: Job? = null
 
     /** Refreshes installed models from disk without clobbering an active transfer. */
@@ -93,7 +105,12 @@ class SpeechModelDownloader(
         val busy = current.activeTransfer is ModelTransferState.Downloading ||
             current.activeTransfer is ModelTransferState.Verifying
         if (busy) return
-        mutableState.value = current.copy(installed = store.installedAll())
+        val fresh = store.installedAll()
+        mutableState.update { latest ->
+            val nowBusy = latest.activeTransfer is ModelTransferState.Downloading ||
+                latest.activeTransfer is ModelTransferState.Verifying
+            if (nowBusy) latest else latest.copy(installed = fresh)
+        }
     }
 
     /** Starts downloading [modelId] in the app-scoped coroutine (survives rotation). */
@@ -101,10 +118,20 @@ class SpeechModelDownloader(
         synchronized(jobLock) {
             if (activeDownloadJob?.isActive == true) return
             val pendingDelete = activeDeleteJob
-            activeDownloadJob = appScope.launch {
-                pendingDelete?.join()
-                download(modelId, wifiOnly)
+            activeDownloadModelId = modelId
+            val job = appScope.launch {
+                try {
+                    pendingDelete?.join()
+                    download(modelId, wifiOnly)
+                } finally {
+                    synchronized(jobLock) {
+                        if (activeDownloadModelId == modelId) {
+                            activeDownloadModelId = null
+                        }
+                    }
+                }
             }
+            activeDownloadJob = job
         }
     }
 
@@ -112,6 +139,7 @@ class SpeechModelDownloader(
         synchronized(jobLock) {
             activeDownloadJob?.cancel()
             activeDownloadJob = null
+            activeDownloadModelId = null
         }
     }
 
@@ -216,8 +244,9 @@ class SpeechModelDownloader(
      */
     fun deleteInstalled(modelId: String) {
         synchronized(jobLock) {
-            val activeModel = activeTransferModelId()
-            val jobToCancel = if (activeModel == modelId) {
+            val isTargetActive = activeDownloadModelId == modelId || activeTransferModelId() == modelId
+            val jobToCancel = if (isTargetActive) {
+                activeDownloadModelId = null
                 activeDownloadJob.also { activeDownloadJob = null }
             } else {
                 null
@@ -229,29 +258,34 @@ class SpeechModelDownloader(
                 downloadMutex.withLock {
                     store.delete(modelId)
                     onDeleted(modelId)
-                    mutableState.value = SpeechModelsState(
-                        installed = store.installedAll(),
-                        activeTransfer = if (activeTransferModelId() == modelId) {
-                            ModelTransferState.Idle
-                        } else {
-                            mutableState.value.activeTransfer
-                        },
-                    )
+                    val fresh = store.installedAll()
+                    mutableState.update { latest ->
+                        SpeechModelsState(
+                            installed = fresh,
+                            activeTransfer = if (transferModelId(latest.activeTransfer) == modelId) {
+                                ModelTransferState.Idle
+                            } else {
+                                latest.activeTransfer
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun activeTransferModelId(): String? = when (val t = mutableState.value.activeTransfer) {
-        is ModelTransferState.Downloading -> t.modelId
-        is ModelTransferState.Verifying -> t.modelId
-        is ModelTransferState.WaitingForWifi -> t.modelId
-        is ModelTransferState.Failed -> t.modelId
+    private fun activeTransferModelId(): String? = transferModelId(mutableState.value.activeTransfer)
+
+    private fun transferModelId(transfer: ModelTransferState): String? = when (transfer) {
+        is ModelTransferState.Downloading -> transfer.modelId
+        is ModelTransferState.Verifying -> transfer.modelId
+        is ModelTransferState.WaitingForWifi -> transfer.modelId
+        is ModelTransferState.Failed -> transfer.modelId
         ModelTransferState.Idle -> null
     }
 
     private fun setTransfer(transfer: ModelTransferState) {
-        mutableState.value = mutableState.value.copy(activeTransfer = transfer)
+        mutableState.update { it.copy(activeTransfer = transfer) }
     }
 
     private suspend fun fetchArtifactWithFallback(
@@ -299,6 +333,8 @@ class SpeechModelDownloader(
         fetcher.fetch(url) { body, _ ->
             val buffer = ByteArray(IO_BUFFER_BYTES)
             var total = 0L
+            var lastReportedBytes = 0L
+            var lastReportedNs = 0L
             FileOutputStream(destFile).use { out ->
                 while (true) {
                     currentCoroutineContext().ensureActive()
@@ -311,10 +347,20 @@ class SpeechModelDownloader(
                         }
                         digest.update(buffer, 0, read)
                         out.write(buffer, 0, read)
-                        onBytes(total)
+                        val nowNs = System.nanoTime()
+                        if (total - lastReportedBytes >= PROGRESS_STEP_BYTES ||
+                            nowNs - lastReportedNs >= PROGRESS_INTERVAL_NS
+                        ) {
+                            lastReportedBytes = total
+                            lastReportedNs = nowNs
+                            onBytes(total)
+                        }
                     }
                 }
                 out.flush()
+            }
+            if (total != lastReportedBytes) {
+                onBytes(total)
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
@@ -344,5 +390,7 @@ class SpeechModelDownloader(
 
     private companion object {
         const val IO_BUFFER_BYTES = 32 * 1024
+        const val PROGRESS_STEP_BYTES = 128 * 1024L
+        const val PROGRESS_INTERVAL_NS = 60_000_000L // 60 ms
     }
 }

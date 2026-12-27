@@ -47,11 +47,17 @@ class LocalEngineTest {
     fun `progressive tinylid lock replays buffered audio in detected language`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val openedLangs = mutableListOf<String?>()
+        val openedStarts = mutableListOf<String?>()
+        val openedLowCpu = mutableListOf<Boolean>()
         val fakeAsr = FakeAsrModels(
             languages = listOf("en", "fa"),
-            onSessionOpen = { langs -> openedLangs.add(langs) },
+            onSessionOpen = { langs, start, lowCpu ->
+                openedLangs.add(langs)
+                openedStarts.add(start)
+                openedLowCpu.add(lowCpu)
+            },
             responsesByLang = mapOf(
-                "en,fa" to ArrayDeque(
+                "fa,en" to ArrayDeque(
                     listOf("""[{"type":"partial","open":[{"text":"wrong"}],"tail":[]}]"""),
                 ),
                 "fa" to ArrayDeque(
@@ -75,8 +81,39 @@ class LocalEngineTest {
 
         val events = engine.transcribe(flowOf(loudChunk(16_000), loudChunk(16_000))).toList()
 
-        assertEquals(listOf("en,fa", "fa"), openedLangs)
+        assertEquals(listOf("fa,en", "fa"), openedLangs)
+        assertEquals(listOf("fa", "fa"), openedStarts)
+        assertEquals(listOf(true, true), openedLowCpu)
         assertEquals(EngineEvent.Final("سلام دوست من"), events.filterIsInstance<EngineEvent.Final>().single())
+    }
+
+    @Test
+    fun `rescues non-silent audio via full-context file decode when live session returns empty`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fakeAsr = FakeAsrModels(
+            languages = listOf("en", "fa"),
+            finishResponse = "[]",
+            fileResponse = """[[{"text":"یه"},{"text":"چیزی"},{"text":"می"},{"text":"گم."}]]""",
+        )
+        val engine = LocalEngine(
+            loadRuntime = { FakeRuntime(fakeAsr, lid = null) },
+            language = { DictationLanguage.Auto },
+            computeContext = dispatcher,
+        )
+
+        val events = engine.transcribe(flowOf(loudChunk(16_000), loudChunk(16_000))).toList()
+
+        assertEquals(
+            EngineEvent.Final("یه چیزی می‌گم."),
+            events.filterIsInstance<EngineEvent.Final>().single(),
+        )
+    }
+
+    @Test
+    fun `extractSpeechOnly retains continuous speech without stripping it as noise floor`() {
+        val continuousSpeech = loudChunk(16_000 * 2)
+        val extracted = SpeechActivity.extractSpeechOnly(continuousSpeech)
+        assertTrue("Expected continuous speech to be preserved, got ${extracted.size} samples", extracted.size >= 16_000)
     }
 
     @Test
@@ -85,7 +122,7 @@ class LocalEngineTest {
         val openedLangs = mutableListOf<String?>()
         val fakeAsr = FakeAsrModels(
             languages = listOf("en", "fa"),
-            onSessionOpen = { langs -> openedLangs.add(langs) },
+            onSessionOpen = { langs, _, _ -> openedLangs.add(langs) },
             finishResponse = """[{"type":"commit","words":[{"text":"Hello"}]}]""",
         )
         val fakeLid = FakeLidModel(
@@ -157,7 +194,7 @@ class LocalEngineTest {
 
     private class FakeAsrModels(
         override val languages: List<String>,
-        private val onSessionOpen: (String?) -> Unit = {},
+        private val onSessionOpen: (langs: String?, startLang: String?, lowCpu: Boolean) -> Unit = { _, _, _ -> },
         private val onSetContext: (String?) -> Unit = {},
         pushResponses: List<String> = emptyList(),
         private val responsesByLang: Map<String?, ArrayDeque<String>> = emptyMap(),
@@ -172,7 +209,7 @@ class LocalEngineTest {
             beam: Int,
             lowCpu: Boolean,
         ): AsrSessionHandle {
-            onSessionOpen(langs)
+            onSessionOpen(langs, startLang, lowCpu)
             val activeQueue = responsesByLang[langs] ?: queue
             return object : AsrSessionHandle {
                 override fun setContext(words: String?, score: Float) {
@@ -209,5 +246,46 @@ class LocalEngineTest {
         }
 
         override fun close() = Unit
+    }
+
+    @Test
+    fun `resolveBestInstalledModelId picks dedicated model for locked language and broadest model for Auto`() {
+        val installed = setOf("fa", "en-fa", "tr-az")
+        assertEquals(
+            "fa",
+            com.afshinjalili.harf.model.SpeechModelCatalog.resolveBestInstalledModelId(
+                preferredModelId = "en-fa",
+                installedIds = installed,
+                selectedLanguageCode = "fa",
+                spokenLanguageCodes = listOf("fa", "en"),
+            ),
+        )
+        assertEquals(
+            "en-fa",
+            com.afshinjalili.harf.model.SpeechModelCatalog.resolveBestInstalledModelId(
+                preferredModelId = "fa",
+                installedIds = installed,
+                selectedLanguageCode = "en",
+                spokenLanguageCodes = listOf("fa", "en"),
+            ),
+        )
+        assertEquals(
+            "en-fa",
+            com.afshinjalili.harf.model.SpeechModelCatalog.resolveBestInstalledModelId(
+                preferredModelId = "fa",
+                installedIds = installed,
+                selectedLanguageCode = null,
+                spokenLanguageCodes = listOf("fa", "en"),
+            ),
+        )
+        assertEquals(
+            "tr-az",
+            com.afshinjalili.harf.model.SpeechModelCatalog.resolveBestInstalledModelId(
+                preferredModelId = "fa",
+                installedIds = installed,
+                selectedLanguageCode = "tr",
+                spokenLanguageCodes = listOf("fa", "tr"),
+            ),
+        )
     }
 }

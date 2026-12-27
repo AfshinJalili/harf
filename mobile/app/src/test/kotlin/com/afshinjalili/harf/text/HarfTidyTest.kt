@@ -52,6 +52,8 @@ class HarfTidyTest {
         assertEquals("are you there? Yes", tidy("are you there question mark yes"))
         assertEquals("سلام\nخوبی؟", tidy("سلام خط جدید خوبی علامت سوال"))
         assertEquals("we launched a new line of shoes", tidy("we launched a new line of shoes"))
+        assertEquals("line one\nline two?", tidy("line one\nline two question mark"))
+        assertEquals("line one\n\nSecond line", tidy("line one\nnew line second line"))
     }
 
     @Test

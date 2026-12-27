@@ -92,7 +92,15 @@ class HarfApp : Application() {
         speechModelStore = SpeechModelStore(File(filesDir, "models"))
         localRuntimeLoader = CachedLocalRuntimeLoader(
             store = speechModelStore,
-            preferredModelId = { settings.current.activeModelId },
+            preferredModelId = {
+                val cur = settings.current
+                com.afshinjalili.harf.model.SpeechModelCatalog.resolveBestInstalledModelId(
+                    preferredModelId = cur.activeModelId,
+                    installedIds = speechModelStore.installedAll().keys,
+                    selectedLanguageCode = cur.language.tinyasrCode,
+                    spokenLanguageCodes = cur.spokenLanguages.mapNotNull { it.tinyasrCode },
+                )
+            },
         )
         networkAvailability = AndroidNetworkAvailability(this)
 
@@ -124,12 +132,14 @@ class HarfApp : Application() {
         val localEngine = LocalEngine(
             loadRuntime = localRuntimeLoader,
             language = { settings.current.language },
+            spokenLanguages = { settings.current.spokenLanguages },
             wordList = { wordListStore.current() },
             tidyOptions = { settings.current.tidyOptions() },
         )
         val onlineEngine = GeminiOnlineEngine(
             apiKeyProvider = { apiKeyStore.get() },
             language = { settings.current.language },
+            spokenLanguages = { settings.current.spokenLanguages },
             cleanupEnabled = { settings.current.cleanupEnabled },
             wordList = { wordListStore.current() },
             tidyOptions = { settings.current.tidyOptions() },

@@ -3,6 +3,8 @@
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import designsystem.CheckDesignSystem
 import designtokens.GenerateDesignTokens
+import java.io.File
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -19,6 +21,27 @@ val nativeAbis = (findProperty("harf.abis") as String?)
     ?.filter(String::isNotEmpty)
     ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 
+val releaseSigningProps = Properties().apply {
+    val candidates = listOf(
+        rootProject.file("keystore.properties"),
+        File(System.getProperty("user.home"), ".config/harf/android-signing.properties"),
+    )
+    candidates.firstOrNull { it.isFile }?.inputStream()?.use(::load)
+}
+val releaseStorePath = System.getenv("HARF_KEYSTORE_PATH")
+    ?: releaseSigningProps.getProperty("storeFile")
+val releaseStoreFile = releaseStorePath?.let(::File)?.takeIf { it.isFile }
+val releaseStorePassword = System.getenv("HARF_KEYSTORE_PASSWORD")
+    ?: releaseSigningProps.getProperty("storePassword")
+val releaseKeyAlias = System.getenv("HARF_KEY_ALIAS")
+    ?: releaseSigningProps.getProperty("keyAlias")
+val releaseKeyPassword = System.getenv("HARF_KEY_PASSWORD")
+    ?: releaseSigningProps.getProperty("keyPassword")
+val hasReleaseSigning = releaseStoreFile != null &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = appId
     compileSdk = libs.versions.app.compileSdk.get().toInt()
@@ -27,10 +50,21 @@ android {
         applicationId = appId
         minSdk = libs.versions.app.minSdk.get().toInt()
         targetSdk = libs.versions.app.targetSdk.get().toInt()
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.2"
         ndk {
             abiFilters += nativeAbis
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -47,6 +81,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

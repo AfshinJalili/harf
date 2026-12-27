@@ -9,8 +9,9 @@
 
 Hold a key in any app on Linux, talk, and let go. Harf writes what you said where your cursor is.
 It runs on your own computer, and it's at home in Persian, English, and both in one sentence.
+There's an Android app too.
 
-[Install](#install) · [Watch it](#watch-it) · [How good is it?](#how-good-is-it) · [فارسی](README.fa.md)
+[Install on Linux](#install) · [Install on Android](#android) · [Watch it](#watch-it) · [How good is it?](#how-good-is-it) · [فارسی](README.fa.md)
 
 [![Harf writing a message in English and Persian](docs/video/demo.webp)](docs/video/demo.mp4)
 
@@ -43,13 +44,15 @@ It runs on your own computer, and it's at home in Persian, English, and both in 
 
 ## Install
 
+### Linux
+
 | | |
 | --- | --- |
 | **Any distribution** | `curl -fsSL https://github.com/AfshinJalili/harf/releases/latest/download/install.sh \| sh` |
 | **Arch, Omarchy** | the line above, or as a package: `git clone https://github.com/AfshinJalili/harf && cd harf/packaging/aur-bin && makepkg -si` |
-| **Debian 12, Ubuntu 22.04 and newer** | [`harf_0.2.0_amd64.deb`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo apt install ./harf_0.2.0_amd64.deb` |
-| **Fedora, openSUSE** | [`harf-0.2.0-1.x86_64.rpm`](https://github.com/AfshinJalili/harf/releases/latest), then `sudo dnf install ./harf-0.2.0-1.x86_64.rpm` |
-| **Without installing** | [`Harf-0.2.0-x86_64.AppImage`](https://github.com/AfshinJalili/harf/releases/latest) |
+| **Debian 12, Ubuntu 22.04 and newer** | the `amd64.deb` from [the latest release](https://github.com/AfshinJalili/harf/releases/latest), then `sudo apt install ./harf_*_amd64.deb` |
+| **Fedora, openSUSE** | the `x86_64.rpm` from [the latest release](https://github.com/AfshinJalili/harf/releases/latest), then `sudo dnf install ./harf-*.x86_64.rpm` |
+| **Without installing** | the `x86_64.AppImage` from [the latest release](https://github.com/AfshinJalili/harf/releases/latest) |
 | **ARM** | the first line works there too, and [each package](https://github.com/AfshinJalili/harf/releases/latest) has an ARM one |
 
 Then start **Harf** from your launcher. Five short steps later you're dictating.
@@ -67,6 +70,20 @@ The installer puts Harf in `~/.local` without root. The same line with `| sh -s 
 | Others | bind `harf toggle` yourself | on the clipboard, you press Ctrl+V |
 
 Harf was made on Hyprland and tested there, on Sway, on GNOME 51 and on KDE's KWin. GNOME shows the tray icon only with the AppIndicator extension, which Ubuntu has. Harf needs Wayland, and PipeWire or PulseAudio.
+
+### Android
+
+**[Download harf-android.apk](https://github.com/AfshinJalili/harf/releases/latest/download/harf-android.apk)** on your phone and open it. Android 8 or newer.
+
+1. Your browser asks whether it may install apps. Allow it.
+2. Open Harf and follow the setup. It downloads a speech model of about 35 MB, or takes your Gemini key.
+3. For the button that appears next to any text field, turn on Harf under Accessibility. If Android says the setting is restricted, open the app's info page, tap **⋮**, then **Allow restricted settings**, and try again. Harf shows these steps too.
+
+You can skip step 3 and use the **Harf Voice** keyboard instead. It needs no accessibility permission.
+
+The phone has the fast models, not the accurate ones. [More about the app](mobile/README.md).
+
+<img src="docs/images/android.png" alt="Harf's home screen on a phone" width="300">
 
 ## Use it
 
@@ -116,10 +133,6 @@ The apps on screen are demo pages and the voice is synthetic. Harf itself is rec
 - On Gemini, your recording goes to Google with your key. So do your own words, and the name of the app and the title of the window you're writing in, for it to go by, unless you turn off "Tell it which window it's for".
 - No account, no telemetry, no analytics.
 - Your key is in a file only you can read. Recordings are deleted once they're written, unless you choose to keep them.
-
-## Android mobile app
-
-Harf also includes a native Android app in [`mobile/`](mobile/README.md) with the same Firuzeh brand, on-device `tinyasr` + `tinylid` models (`en-fa`, `fa`, and more), optional Gemini Live + Cleanup, Persian `HarfTidy` formatting, a floating Bubble/Card accessibility overlay, and the Harf Voice keyboard IME.
 
 ## Build it
 

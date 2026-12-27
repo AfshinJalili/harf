@@ -1,13 +1,18 @@
 package com.afshinjalili.harf.ui.dictation
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,12 +41,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.afshinjalili.harf.R
+import com.afshinjalili.harf.settings.BubbleSize
 import com.afshinjalili.harf.settings.StartGesture
 import com.afshinjalili.harf.ui.theme.HarfDuration
 import com.afshinjalili.harf.ui.theme.HarfEasing
 import com.afshinjalili.harf.ui.theme.HarfElevation
-import com.afshinjalili.harf.ui.theme.HarfShape
 import com.afshinjalili.harf.ui.theme.HarfSize
 import com.afshinjalili.harf.ui.theme.HarfSpacing
 import com.afshinjalili.harf.ui.theme.HarfTheme
@@ -54,9 +60,18 @@ enum class BubbleFace {
     Error,
 }
 
+/** Which screen edge the floating Bubble hugs at rest (Design #2: Edge Tab). */
+enum class BubbleDockEdge {
+    Left,
+    Right,
+    Floating,
+}
+
 /**
- * Harf's Bubble: a smoked-glass tactile floating orb carrying Harf's 5-bar H-voice mark (Paper
- * outer stems + Firuzeh inner voice bars at rest; blooming vibrant Firuzeh while listening).
+ * Harf's Edge Tab Bubble (Design #2): hugs the left or right screen edge as a slim smoked-Ink
+ * half-pill at rest, smoothly spring-morphs into a full floating pebble while dragged, and blooms
+ * into a luminous Firuzeh orb while listening — all inside a fixed-size overlay window so Android
+ * WindowManager never relayouts or glitches mid-animation.
  */
 @Composable
 fun Bubble(
@@ -65,6 +80,9 @@ fun Bubble(
     modifier: Modifier = Modifier,
     level: Float = 0.6f,
     gesture: StartGesture = StartGesture.TapAndHold,
+    dockedEdge: BubbleDockEdge = BubbleDockEdge.Floating,
+    isDragging: Boolean = false,
+    bubbleSize: BubbleSize = BubbleSize.Medium,
     onHoldStart: () -> Unit = onTap,
     onHoldRelease: () -> Unit = {},
 ) {
@@ -74,19 +92,90 @@ fun Bubble(
     val currentOnHoldRelease by rememberUpdatedState(onHoldRelease)
     var pressed by remember { mutableStateOf(false) }
 
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) PRESSED_SCALE else 1f,
-        animationSpec = tween(durationMillis = HarfDuration.short2, easing = HarfEasing.standard),
-        label = "bubble_press_scale",
-    )
-
     val context = LocalContext.current
     val reduceMotion = remember(context) { context.isReduceMotionEnabled() }
+    val morphSpringDp = spring<androidx.compose.ui.unit.Dp>(
+        dampingRatio = 0.78f,
+        stiffness = Spring.StiffnessMedium,
+    )
+    val morphSpringFloat = spring<Float>(
+        dampingRatio = 0.78f,
+        stiffness = Spring.StiffnessMedium,
+    )
+
+    val isRestingTab = face == BubbleFace.Ready && !isDragging && dockedEdge != BubbleDockEdge.Floating
+    val isOrb = !isRestingTab
+
+    val targetScale = when {
+        pressed && !isDragging -> PRESSED_SCALE
+        isDragging -> DRAGGING_SCALE
+        else -> 1f
+    }
+    val visualScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = if (reduceMotion) tween(0) else morphSpringFloat,
+        label = "bubble_scale",
+    )
+
     val targetLevel = if (reduceMotion) 0.6f else level.coerceIn(0f, 1f)
     val animatedLevel by animateFloatAsState(
         targetValue = targetLevel,
         animationSpec = tween(durationMillis = HarfDuration.short2, easing = HarfEasing.linear),
         label = "bubble_level",
+    )
+
+    val sizeScale = bubbleSize.scale
+    val slotSize = BUBBLE_SLOT_SIZE * sizeScale
+    val edgeTabWidth = EDGE_TAB_WIDTH * sizeScale
+    val edgeTabHeight = EDGE_TAB_HEIGHT * sizeScale
+    val orbSize = ORB_SIZE * sizeScale
+    val orbRadius = orbSize / 2
+    val edgeInnerRadius = EDGE_INNER_RADIUS * sizeScale
+    val edgeRestOffset = (slotSize - edgeTabWidth) / 2
+
+    val bubbleWidth by animateDpAsState(
+        targetValue = if (isRestingTab) edgeTabWidth else orbSize,
+        animationSpec = if (reduceMotion) tween(0) else morphSpringDp,
+        label = "bubble_width",
+    )
+    val bubbleHeight by animateDpAsState(
+        targetValue = if (isRestingTab) edgeTabHeight else orbSize,
+        animationSpec = if (reduceMotion) tween(0) else morphSpringDp,
+        label = "bubble_height",
+    )
+
+    // Asymmetric corners when hugging Left or Right edge; pure circle when dragging/listening/floating.
+    val leftCorner by animateDpAsState(
+        targetValue = when {
+            isOrb -> orbRadius
+            dockedEdge == BubbleDockEdge.Left -> EDGE_FLUSH_RADIUS
+            else -> edgeInnerRadius
+        },
+        animationSpec = if (reduceMotion) tween(0) else morphSpringDp,
+        label = "bubble_corner_left",
+    )
+    val rightCorner by animateDpAsState(
+        targetValue = when {
+            isOrb -> orbRadius
+            dockedEdge == BubbleDockEdge.Right -> EDGE_FLUSH_RADIUS
+            else -> edgeInnerRadius
+        },
+        animationSpec = if (reduceMotion) tween(0) else morphSpringDp,
+        label = "bubble_corner_right",
+    )
+
+    // Continuous horizontal offset inside the fixed slot so docking, dragging, and
+    // blooming glide smoothly without ever snapping Alignment.
+    val targetOffsetX = when {
+        !isRestingTab -> 0.dp
+        dockedEdge == BubbleDockEdge.Left -> -edgeRestOffset
+        dockedEdge == BubbleDockEdge.Right -> edgeRestOffset
+        else -> 0.dp
+    }
+    val offsetX by animateDpAsState(
+        targetValue = targetOffsetX,
+        animationSpec = if (reduceMotion) tween(0) else morphSpringDp,
+        label = "bubble_offset_x",
     )
 
     val interactionMod = Modifier.pointerInput(gesture) {
@@ -108,9 +197,7 @@ fun Bubble(
                         return@detectTapGestures
                     }
                     when (gesture) {
-                        StartGesture.TapOnly -> {
-                            tryAwaitRelease()
-                        }
+                        StartGesture.TapOnly -> tryAwaitRelease()
                         StartGesture.HoldOnly -> {
                             holdStarted = true
                             currentOnHoldStart()
@@ -157,22 +244,52 @@ fun Bubble(
     val errorContainer = MaterialTheme.colorScheme.errorContainer
     val onErrorContainer = MaterialTheme.colorScheme.onErrorContainer
 
+    val bubbleShape = RoundedCornerShape(
+        topStart = leftCorner,
+        bottomStart = leftCorner,
+        topEnd = rightCorner,
+        bottomEnd = rightCorner,
+    )
+
+    val surfaceBorder = when (face) {
+        BubbleFace.Ready -> BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    paper.copy(alpha = if (isDragging) 0.34f else 0.24f),
+                    paper.copy(alpha = 0.08f),
+                ),
+            ),
+        )
+        BubbleFace.Listening -> BorderStroke(
+            width = 1.25.dp,
+            color = paper.copy(alpha = 0.22f + 0.16f * animatedLevel),
+        )
+        BubbleFace.Busy -> BorderStroke(width = 1.dp, color = firuzeh.copy(alpha = 0.45f))
+        BubbleFace.Error -> BorderStroke(width = 1.dp, color = errorColor.copy(alpha = 0.45f))
+    }
+
+    // Fixed outer window slot scaled cleanly by BubbleSize so Android never relayouts on morph.
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier
-            .padding(HarfSpacing.sm)
-            .size(HarfSize.bubble)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            },
+        modifier = modifier.size(slotSize),
     ) {
         Surface(
-            shape = HarfShape.lg,
-            color = ink,
-            shadowElevation = HarfElevation.level4,
+            shape = bubbleShape,
+            color = when (face) {
+                BubbleFace.Listening -> firuzeh
+                BubbleFace.Error -> errorContainer
+                else -> ink
+            },
+            border = surfaceBorder,
+            shadowElevation = HarfElevation.level0,
             modifier = Modifier
-                .fillMaxSize()
+                .offset(x = offsetX)
+                .size(width = bubbleWidth, height = bubbleHeight)
+                .graphicsLayer {
+                    scaleX = visualScale
+                    scaleY = visualScale
+                }
                 .then(interactionMod)
                 .semantics {
                     contentDescription = label
@@ -184,153 +301,66 @@ fun Bubble(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val dim = size.minDimension
-                    val corner = CornerRadius(dim * OUTER_CORNER_RATIO, dim * OUTER_CORNER_RATIO)
-                    val rimWidth = (dim * RIM_STROKE_RATIO).coerceAtLeast(1.5f)
                     val center = Offset(size.width / 2f, size.height / 2f)
 
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                paper.copy(alpha = 0.14f),
-                                paper.copy(alpha = 0.04f),
-                                Color.Transparent,
-                            ),
-                        ),
-                        cornerRadius = corner,
-                    )
-
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                paper.copy(alpha = 0.10f),
-                                Color.Transparent,
-                            ),
-                            endY = size.height * 0.48f,
-                        ),
-                        cornerRadius = corner,
-                    )
-
-                    val outerRimBrush = when (face) {
-                        BubbleFace.Listening -> Brush.verticalGradient(
-                            colors = listOf(firuzeh, firuzehDeep),
-                        )
-                        BubbleFace.Error -> Brush.verticalGradient(
-                            colors = listOf(errorColor, errorColor.copy(alpha = 0.7f)),
-                        )
-                        else -> Brush.verticalGradient(
-                            colors = listOf(
-                                paper.copy(alpha = 0.30f),
-                                paper.copy(alpha = 0.08f),
-                            ),
-                        )
-                    }
-                    val outerStroke = if (face == BubbleFace.Listening) rimWidth * 1.8f else rimWidth
-                    drawRoundRect(
-                        brush = outerRimBrush,
-                        topLeft = Offset(outerStroke / 2f, outerStroke / 2f),
-                        size = Size(size.width - outerStroke, size.height - outerStroke),
-                        cornerRadius = CornerRadius(
-                            (corner.x - outerStroke / 2f).coerceAtLeast(0f),
-                            (corner.y - outerStroke / 2f).coerceAtLeast(0f),
-                        ),
-                        style = Stroke(width = outerStroke),
-                    )
-
-                    val middleRadius = when (face) {
-                        BubbleFace.Listening -> dim * (0.37f + 0.045f * animatedLevel)
-                        else -> dim * 0.385f
-                    }
-                    val middleFill = when (face) {
-                        BubbleFace.Listening -> firuzeh.copy(alpha = 0.22f)
-                        BubbleFace.Error -> errorColor.copy(alpha = 0.18f)
-                        else -> paper.copy(alpha = 0.09f)
-                    }
-                    val middleRim = when (face) {
-                        BubbleFace.Listening -> firuzeh.copy(alpha = 0.50f)
-                        BubbleFace.Error -> errorColor.copy(alpha = 0.42f)
-                        else -> paper.copy(alpha = 0.16f)
-                    }
-                    drawCircle(color = middleFill, radius = middleRadius, center = center)
-                    drawCircle(
-                        color = middleRim,
-                        radius = middleRadius,
-                        center = center,
-                        style = Stroke(width = rimWidth * 0.85f),
-                    )
-
-                    val innerRadius = dim * 0.295f
                     when (face) {
                         BubbleFace.Ready -> {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        paper.copy(alpha = 0.18f),
-                                        paper.copy(alpha = 0.07f),
-                                    ),
-                                    center = Offset(center.x - innerRadius * 0.25f, center.y - innerRadius * 0.3f),
-                                    radius = innerRadius * 1.45f,
-                                ),
-                                radius = innerRadius,
-                                center = center,
-                            )
-                            drawCircle(
+                            // Subtle top specular glass gradient (sleek smoked Obsidian Ink).
+                            drawRect(
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        paper.copy(alpha = 0.38f),
-                                        paper.copy(alpha = 0.10f),
+                                        paper.copy(alpha = 0.14f),
+                                        paper.copy(alpha = 0.03f),
+                                        Color.Transparent,
                                     ),
-                                    startY = center.y - innerRadius,
-                                    endY = center.y + innerRadius,
                                 ),
-                                radius = innerRadius,
-                                center = center,
-                                style = Stroke(width = rimWidth * 0.9f),
                             )
 
-                            // Harf's 5-bar H-voice mark: Paper outer stems, Firuzeh voice crossbar.
+                            // Clean centered 5-bar Harf H-voice mark (zero noisy nested rings).
+                            val markW = if (isRestingTab) size.width * 0.50f else size.minDimension * 0.44f
+                            val markH = markW * 0.90f
+                            val nudgeX = when {
+                                !isRestingTab -> 0f
+                                dockedEdge == BubbleDockEdge.Right -> 1.dp.toPx()
+                                dockedEdge == BubbleDockEdge.Left -> -1.dp.toPx()
+                                else -> 0f
+                            }
                             drawHarfMark(
                                 stemColor = paper,
                                 voiceColor = firuzeh,
-                                center = center,
-                                maxWidth = innerRadius * 1.24f,
-                                maxHeight = innerRadius * 1.12f,
+                                center = Offset(center.x + nudgeX, center.y),
+                                maxWidth = markW,
+                                maxHeight = markH,
                             )
                         }
 
                         BubbleFace.Listening -> {
                             drawCircle(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(firuzeh, firuzehDeep),
-                                    center = Offset(center.x - innerRadius * 0.2f, center.y - innerRadius * 0.25f),
-                                    radius = innerRadius * 1.35f,
+                                    colors = listOf(
+                                        Color(0xFF47E2D1),
+                                        firuzeh,
+                                        firuzehDeep,
+                                    ),
+                                    center = Offset(center.x - size.minDimension * 0.14f, center.y - size.minDimension * 0.16f),
+                                    radius = size.minDimension * 0.72f,
                                 ),
-                                radius = innerRadius,
+                                radius = size.minDimension / 2f,
                                 center = center,
-                            )
-                            drawCircle(
-                                color = paper.copy(alpha = 0.30f),
-                                radius = innerRadius,
-                                center = center,
-                                style = Stroke(width = rimWidth * 0.85f),
                             )
                         }
 
                         BubbleFace.Busy -> {
                             drawCircle(
-                                color = paper.copy(alpha = 0.12f),
-                                radius = innerRadius,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(paper.copy(alpha = 0.12f), Color.Transparent),
+                                ),
+                                radius = size.minDimension / 2f,
                                 center = center,
                             )
                         }
 
-                        BubbleFace.Error -> {
-                            drawCircle(
-                                color = errorContainer,
-                                radius = innerRadius,
-                                center = center,
-                            )
-                        }
+                        BubbleFace.Error -> Unit
                     }
                 }
 
@@ -339,22 +369,40 @@ fun Bubble(
                     BubbleFace.Listening -> LevelBars(
                         color = ink,
                         level = animatedLevel,
-                        modifier = Modifier.size(HarfSize.iconSm),
+                        modifier = Modifier.size(width = 22.dp, height = 18.dp),
                     )
                     BubbleFace.Busy -> CircularProgressIndicator(
                         color = firuzeh,
-                        strokeWidth = HarfSpacing.xxs,
-                        modifier = Modifier.size(HarfSize.iconSm),
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp),
                     )
                     BubbleFace.Error -> Icon(
                         painterResource(R.drawable.ic_error),
                         contentDescription = null,
                         tint = onErrorContainer,
-                        modifier = Modifier.size(HarfSize.iconSm),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
         }
+    }
+}
+
+/** Compact vector-crisp 5-bar Harf H-voice mark for buttons and inline controls. */
+@Composable
+internal fun HarfMarkIcon(
+    stemColor: Color,
+    voiceColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        drawHarfMark(
+            stemColor = stemColor,
+            voiceColor = voiceColor,
+            center = Offset(size.width / 2f, size.height / 2f),
+            maxWidth = size.width,
+            maxHeight = size.height * 0.88f,
+        )
     }
 }
 
@@ -416,32 +464,39 @@ internal fun LevelBars(
 }
 
 private const val PRESSED_SCALE = 0.92f
-private const val OUTER_CORNER_RATIO = 0.285f
-private const val RIM_STROKE_RATIO = 0.022f
+private const val DRAGGING_SCALE = 1.05f
+private val BUBBLE_SLOT_SIZE = HarfSize.bubble + HarfSpacing.sm * 2 // 72dp fixed slot
+private val EDGE_TAB_WIDTH = 38.dp
+private val EDGE_TAB_HEIGHT = 56.dp
+private val EDGE_REST_OFFSET = (BUBBLE_SLOT_SIZE - EDGE_TAB_WIDTH) / 2 // 17dp flush to window edge
+private val ORB_SIZE = 52.dp
+private val ORB_RADIUS = 26.dp
+private val EDGE_INNER_RADIUS = 19.dp
+private val EDGE_FLUSH_RADIUS = 4.dp
 private const val MARK_GAP_RATIO = 11f / 28f
 private val HARF_MARK_BARS = listOf(1f, 52f / 184f, 88f / 184f, 52f / 184f, 1f)
 private val BAR_HEIGHTS = listOf(0.4f, 0.85f, 0.55f, 1f, 0.3f)
 
-@Preview(name = "Ready")
+@Preview(name = "Ready, docked right")
 @Composable
 private fun BubbleReady() {
-    HarfTheme(darkTheme = false) { Bubble(BubbleFace.Ready, onTap = {}) }
+    HarfTheme(darkTheme = false) { Bubble(BubbleFace.Ready, onTap = {}, dockedEdge = BubbleDockEdge.Right) }
 }
 
-@Preview(name = "Ready, dark")
+@Preview(name = "Ready, dark, docked left")
 @Composable
 private fun BubbleReadyDark() {
-    HarfTheme(darkTheme = true) { Bubble(BubbleFace.Ready, onTap = {}) }
+    HarfTheme(darkTheme = true) { Bubble(BubbleFace.Ready, onTap = {}, dockedEdge = BubbleDockEdge.Left) }
 }
 
 @Preview(name = "Listening")
 @Composable
 private fun BubbleListening() {
-    HarfTheme(darkTheme = false) { Bubble(BubbleFace.Listening, onTap = {}) }
+    HarfTheme(darkTheme = false) { Bubble(BubbleFace.Listening, onTap = {}, dockedEdge = BubbleDockEdge.Right) }
 }
 
 @Preview(name = "Listening, dark")
 @Composable
 private fun BubbleListeningDark() {
-    HarfTheme(darkTheme = true) { Bubble(BubbleFace.Listening, onTap = {}) }
+    HarfTheme(darkTheme = true) { Bubble(BubbleFace.Listening, onTap = {}, dockedEdge = BubbleDockEdge.Right) }
 }

@@ -218,4 +218,87 @@ class GeminiOnlineEngineTest {
         }
         assertTrue("Expected IOException when all batch fallback models fail", threwIo)
     }
+
+    @Test
+    fun `falls back to full batch WAV transcription when live websocket drops mid-speech`() = runBlocking {
+        server.enqueue(
+            MockResponse().withWebSocketUpgrade(
+                object : WebSocketListener() {
+                    private var audioFrames = 0
+                    override fun onMessage(webSocket: WebSocket, text: String) {
+                        when {
+                            text.contains("\"setup\"") -> webSocket.send("""{"setupComplete":{}}""")
+                            text.contains("\"realtimeInput\"") -> {
+                                audioFrames++
+                                if (audioFrames == 1) {
+                                    webSocket.send("""{"serverContent":{"inputTranscription":{"text":"نصف اول جمله"}}}""")
+                                    webSocket.close(1000, "server drop")
+                                }
+                            }
+                        }
+                    }
+                },
+            ),
+        )
+        // Reconnect attempts also fail quickly before batch fallback takes over.
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"text":"نصف اول جمله و ادامه صحبت کامل."}]}}]}""",
+            ),
+        )
+
+        val baseHttp = server.url("/").toString()
+        val wsUrl = baseHttp.replaceFirst("http://", "ws://") + "ws"
+        val rest = GeminiRestClient(
+            client = client,
+            apiBaseUrl = baseHttp,
+            cleanupModels = listOf("gemini-3.5-flash-lite"),
+        )
+        val engine = GeminiOnlineEngine(
+            apiKeyProvider = { "test-key" },
+            cleanupEnabled = { true },
+            client = client,
+            restClient = rest,
+            wsBaseUrl = wsUrl,
+        )
+
+        val speechChunk = ShortArray(1600) { i -> if (i % 2 == 0) 4000 else -4000 }
+        val audio = kotlinx.coroutines.flow.flow {
+            emit(speechChunk)
+            kotlinx.coroutines.delay(150)
+            emit(speechChunk)
+            kotlinx.coroutines.delay(150)
+            emit(speechChunk)
+        }
+        val events = engine.transcribe(audio).toList()
+        assertEquals(
+            EngineEvent.Final("نصف اول جمله و ادامه صحبت کامل."),
+            events.filterIsInstance<EngineEvent.Final>().single(),
+        )
+    }
+
+    @Test
+    fun `effectiveBcp47Hints uses the user's selected spoken languages in Auto mode`() {
+        assertEquals(
+            listOf("fa-IR", "en-US", "tr-TR", "de-DE"),
+            DictationLanguage.effectiveBcp47Hints(
+                selected = DictationLanguage.Auto,
+                spoken = listOf(
+                    DictationLanguage.German,
+                    DictationLanguage.Persian,
+                    DictationLanguage.Turkish,
+                    DictationLanguage.English,
+                ),
+            ),
+        )
+        assertEquals(
+            listOf("tr-TR"),
+            DictationLanguage.effectiveBcp47Hints(
+                selected = DictationLanguage.Turkish,
+                spoken = listOf(DictationLanguage.Persian, DictationLanguage.Turkish),
+            ),
+        )
+    }
 }

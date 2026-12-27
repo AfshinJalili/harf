@@ -98,17 +98,35 @@ object TinyAsrBridge {
 
     private fun encodeUtf8Arg(value: String?, maxBytes: Int = MAX_LANG_ARG_BYTES): ByteArray? {
         if (value.isNullOrEmpty()) return null
-        val bytes = value.encodeToByteArray()
-        if (bytes.size > maxBytes) {
-            // Trim cleanly on UTF-8 boundary for context strings; reject oversized language args.
-            if (maxBytes == MAX_LANG_ARG_BYTES) {
+        if (maxBytes == MAX_LANG_ARG_BYTES) {
+            val bytes = value.encodeToByteArray()
+            if (bytes.size > maxBytes) {
                 throw IllegalArgumentException("Language argument exceeds $maxBytes bytes")
             }
-            val truncated = value.take(maxBytes / 4)
-            return truncated.encodeToByteArray().takeIf { it.isNotEmpty() && it.size <= maxBytes && it.none { b -> b == 0.toByte() } }
+            require(bytes.none { it == 0.toByte() }) { "Argument must not contain NUL bytes" }
+            return bytes
         }
-        require(bytes.none { it == 0.toByte() }) { "Argument must not contain NUL bytes" }
-        return bytes
+        val clean = if ('\u0000' in value) value.replace("\u0000", "") else value
+        if (clean.isEmpty()) return null
+        val bytes = clean.encodeToByteArray()
+        if (bytes.size <= maxBytes) return bytes
+        // Truncate cleanly on a Unicode code-point boundary so UTF-8 stays valid and within maxBytes.
+        var byteCount = 0
+        var endIndex = 0
+        while (endIndex < clean.length) {
+            val cp = clean.codePointAt(endIndex)
+            val charLen = Character.charCount(cp)
+            val utf8Len = when {
+                cp <= 0x7F -> 1
+                cp <= 0x7FF -> 2
+                cp <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (byteCount + utf8Len > maxBytes) break
+            byteCount += utf8Len
+            endIndex += charLen
+        }
+        return clean.substring(0, endIndex).encodeToByteArray().takeIf { it.isNotEmpty() }
     }
 
     private class NativeAsrModels(initialHandle: Long) : AsrModelsHandle {

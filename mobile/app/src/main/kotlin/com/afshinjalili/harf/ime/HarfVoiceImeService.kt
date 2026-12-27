@@ -53,6 +53,7 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
     private var currentInputSessionId: Long = 0L
     private var sensitiveField by mutableStateOf(false)
     private var hasComposingPartial = false
+    private var lastComposingText = ""
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
@@ -90,8 +91,11 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
                 when (state) {
                     is DictationState.Listening -> {
                         if (state.partialText.isNotEmpty()) {
-                            ic.setComposingText(state.partialText, 1)
-                            hasComposingPartial = true
+                            if (state.partialText != lastComposingText) {
+                                ic.setComposingText(state.partialText, 1)
+                                lastComposingText = state.partialText
+                                hasComposingPartial = true
+                            }
                         } else if (hasComposingPartial) {
                             clearComposingPartial()
                         }
@@ -116,12 +120,14 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
             setViewTreeSavedStateRegistryOwner(this@HarfVoiceImeService)
             setContent {
                 val settings by app.settings.state.collectAsState()
+                val modelsState by app.speechModelDownloader.state.collectAsState()
                 HarfTheme(themeMode = settings.themeMode) {
                     val state by dictation.state.collectAsState()
                     VoiceKeyboardPanel(
                         state = state,
                         defaultMode = settings.mode,
                         language = settings.language,
+                        spokenLanguages = settings.spokenLanguages,
                         sensitiveField = sensitiveField,
                         onSelectLanguage = app.settings::setLanguage,
                         onToggleDictation = {
@@ -143,6 +149,7 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
                         onOpenHarf = ::openHarf,
                         startGesture = settings.startGesture,
                         hapticsEnabled = settings.soundsAndHapticsEnabled,
+                        modelTransfer = modelsState.activeTransfer,
                     )
                 }
             }
@@ -154,6 +161,8 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
         val sameEditor = restarting && isSameEditor(currentEditorInfo, editorInfo)
         if (!sameEditor) {
             currentInputSessionId++
+            hasComposingPartial = false
+            lastComposingText = ""
         }
         currentEditorInfo = editorInfo
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
@@ -177,6 +186,12 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
         super.onFinishInputView(finishingInput)
     }
 
+    override fun onFinishInput() {
+        hasComposingPartial = false
+        lastComposingText = ""
+        super.onFinishInput()
+    }
+
     override fun onDestroy() {
         if (::dictation.isInitialized) app.releaseActiveDictation(dictation)
         scope.cancel()
@@ -187,6 +202,7 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
     private fun clearComposingPartial() {
         if (!hasComposingPartial) return
         hasComposingPartial = false
+        lastComposingText = ""
         currentInputConnection?.let { ic ->
             ic.setComposingText("", 1)
             ic.finishComposingText()
@@ -212,6 +228,10 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
 
     private fun handleBackspace() {
         val ic = currentInputConnection ?: return
+        if (!ic.getSelectedText(0).isNullOrEmpty()) {
+            ic.commitText("", 1)
+            return
+        }
         if (!ic.deleteSurroundingTextInCodePoints(1, 0)) {
             ic.deleteSurroundingText(1, 0)
         }
@@ -260,6 +280,7 @@ class HarfVoiceImeService : InputMethodService(), LifecycleOwner, SavedStateRegi
             val ok = ic.commitText(text, 1)
             if (ok) {
                 hasComposingPartial = false
+                lastComposingText = ""
                 committedForVerification = text
             }
             return ok

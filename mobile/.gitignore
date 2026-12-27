@@ -10,3 +10,6 @@ buildSrc/.kotlin/
 buildSrc/build/
 native/harf-rust/target/
 *.iml
+*.keystore
+*.jks
+keystore.properties

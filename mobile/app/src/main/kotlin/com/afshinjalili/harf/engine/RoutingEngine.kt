@@ -37,25 +37,30 @@ class RoutingEngine(
                     return@flow
                 }
 
-                // Buffer PCM frames (capped at 3 minutes) so a mid-session network/quota outage can
-                // replay seamlessly into Local without losing what the user just spoke.
-                val recorded = ArrayList<ShortArray>()
+                // Buffer PCM frames (capped at 3 minutes) only when fallback is actually possible,
+                // so Online-only sessions skip up to 5.76 MB of extra allocations.
+                val shouldBufferFallback = offlineFallbackEnabled() && isLocalModelInstalled()
+                val recorded = if (shouldBufferFallback) ArrayList<ShortArray>() else null
                 var recordedSamples = 0
-                val recordingAudio = audio.onEach { chunk ->
-                    if (chunk.isNotEmpty() && recordedSamples < MAX_FALLBACK_SAMPLES) {
-                        val keep = minOf(chunk.size, MAX_FALLBACK_SAMPLES - recordedSamples)
-                        recorded.add(if (keep == chunk.size) chunk.copyOf() else chunk.copyOf(keep))
-                        recordedSamples += keep
+                val upstreamAudio = if (recorded != null) {
+                    audio.onEach { chunk ->
+                        if (chunk.isNotEmpty() && recordedSamples < MAX_FALLBACK_SAMPLES) {
+                            val keep = minOf(chunk.size, MAX_FALLBACK_SAMPLES - recordedSamples)
+                            recorded.add(if (keep == chunk.size) chunk.copyOf() else chunk.copyOf(keep))
+                            recordedSamples += keep
+                        }
                     }
+                } else {
+                    audio
                 }
 
                 try {
-                    onlineEngine.transcribe(recordingAudio).collect { emit(it) }
+                    onlineEngine.transcribe(upstreamAudio).collect { emit(it) }
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Throwable) {
                     val canFallback = (e is IOException || e is QuotaExceededException) &&
-                        recorded.isNotEmpty() &&
+                        !recorded.isNullOrEmpty() &&
                         offlineFallbackEnabled() &&
                         isLocalModelInstalled()
                     if (canFallback) {

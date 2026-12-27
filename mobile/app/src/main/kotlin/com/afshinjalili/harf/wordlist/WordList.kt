@@ -1,5 +1,6 @@
 package com.afshinjalili.harf.wordlist
 
+import java.util.Locale
 import kotlinx.serialization.Serializable
 
 /**
@@ -14,9 +15,10 @@ data class WordListEntry(
 )
 
 /**
- * Applies Local-mode Word list replacements: entries with a non-blank [WordListEntry.spoken] form
- * are replaced longest-first so multi-word phrases win over sub-words. Entries without a spoken
- * form still bias tinyasr's beam search via context biasing.
+ * Applies Local-mode Word list replacements in a single pass: entries with a non-blank
+ * [WordListEntry.spoken] form are matched longest-first so multi-word phrases win over sub-words
+ * without one entry's output being re-rewritten by another entry. Entries without a spoken form
+ * still bias tinyasr's beam search via context biasing.
  */
 object LocalWordListReplacer {
     fun apply(text: String, entries: List<WordListEntry>): String {
@@ -27,12 +29,21 @@ object LocalWordListReplacer {
             .sortedByDescending { (spoken, _) -> spoken.length }
         if (active.isEmpty()) return text
 
-        var result = text
+        val lookup = LinkedHashMap<String, String>(active.size)
+        val alternatives = ArrayList<String>(active.size)
         for ((spoken, written) in active) {
-            val pattern = buildBoundaryRegex(spoken)
-            result = pattern.replace(result, Regex.escapeReplacement(written))
+            val key = spoken.lowercase(Locale.ROOT)
+            if (lookup.putIfAbsent(key, written) == null) {
+                alternatives.add(Regex.escape(spoken))
+            }
         }
-        return result
+        val combined = Regex(
+            "(?<![\\p{L}\\p{N}_])(?:${alternatives.joinToString("|")})(?![\\p{L}\\p{N}_])",
+            RegexOption.IGNORE_CASE,
+        )
+        return combined.replace(text) { match ->
+            lookup[match.value.lowercase(Locale.ROOT)] ?: match.value
+        }
     }
 
     /** Formats Word list terms for tinyasr's native context biasing API. */
@@ -42,10 +53,5 @@ object LocalWordListReplacer {
             .filter(String::isNotEmpty)
             .distinct()
         return if (terms.isEmpty()) null else terms.joinToString(" ")
-    }
-
-    private fun buildBoundaryRegex(spoken: String): Regex {
-        val escaped = Regex.escape(spoken)
-        return Regex("(?<![\\p{L}\\p{N}_])$escaped(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
     }
 }

@@ -2,6 +2,8 @@
 
 Voice typing for Android in every app. Speak Persian, English, or both in one sentence — Harf writes what you say right where your cursor is.
 
+**[Download harf-android.apk](https://github.com/AfshinJalili/harf/releases/latest/download/harf-android.apk)**, Android 8 or newer. [How to set it up](../README.md#android).
+
 Built with Kotlin, Jetpack Compose, Material 3, and a native Rust/JNI bridge over [`tinyasr`](../vendor/tinyasr) + [`tinylid`](../vendor/tinylid).
 
 ## Highlights

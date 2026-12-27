@@ -30,18 +30,22 @@ class MicrophoneService : Service() {
         }
         val (waiting, shouldStop) = synchronized(lock) {
             running = this
+            latestStartId = startId
             val waiter = pending
             pending = null
             waiter to (started.isFailure || !wanted)
         }
         waiting?.let { w -> started.fold({ w.complete(Unit) }, { w.completeExceptionally(it) }) }
-        if (shouldStop) stopSelf()
+        if (shouldStop) stopSelfResult(startId)
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         synchronized(lock) {
-            if (running === this) running = null
+            if (running === this) {
+                running = null
+                latestStartId = NO_START_ID
+            }
         }
         super.onDestroy()
     }
@@ -62,12 +66,14 @@ class MicrophoneService : Service() {
     companion object {
         private const val CHANNEL_ID = "microphone"
         private const val NOTIFICATION_ID = 1
+        private const val NO_START_ID = -1
 
         private val lock = Any()
         private var pending: CompletableDeferred<Unit>? = null
         private var activeToken = 0L
         private var wanted = false
         private var running: MicrophoneService? = null
+        private var latestStartId = NO_START_ID
 
         suspend fun start(context: Context): Long {
             val waiting = CompletableDeferred<Unit>()
@@ -77,21 +83,31 @@ class MicrophoneService : Service() {
                 wanted = true
                 next
             }
-            context.startForegroundService(Intent(context, MicrophoneService::class.java))
-            withTimeoutOrNull(5.seconds) { waiting.await() } ?: run {
+            try {
+                context.startForegroundService(Intent(context, MicrophoneService::class.java))
+                withTimeoutOrNull(5.seconds) { waiting.await() }
+                    ?: error("The microphone service did not start in time")
+            } catch (t: Throwable) {
                 stop(token)
-                error("The microphone service did not start in time")
+                throw t
             }
             return token
         }
 
         fun stop(token: Long) {
-            val toStop = synchronized(lock) {
+            val (toStop, startId) = synchronized(lock) {
                 if (token != activeToken) return
                 wanted = false
-                running
+                pending = null
+                running to latestStartId
             }
-            toStop?.stopSelf()
+            if (toStop != null) {
+                if (startId != NO_START_ID) {
+                    toStop.stopSelfResult(startId)
+                } else {
+                    toStop.stopSelf()
+                }
+            }
         }
     }
 }

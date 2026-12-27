@@ -1,16 +1,21 @@
 package com.afshinjalili.harf.ui.model
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -25,6 +30,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -34,13 +43,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.afshinjalili.harf.R
+import com.afshinjalili.harf.engine.DictationLanguage
 import com.afshinjalili.harf.model.DownloadFailure
 import com.afshinjalili.harf.model.InstalledSpeechModel
 import com.afshinjalili.harf.model.ModelTransferState
 import com.afshinjalili.harf.model.SpeechModelCatalog
 import com.afshinjalili.harf.model.SpeechModelManifest
 import com.afshinjalili.harf.model.SpeechModelsState
-import com.afshinjalili.harf.ui.setup.OnboardingStepHeader
+import com.afshinjalili.harf.ui.setup.ONBOARDING_CTA_HEIGHT
+import com.afshinjalili.harf.ui.setup.OnboardingScaffold
 import com.afshinjalili.harf.ui.theme.HarfShape
 import com.afshinjalili.harf.ui.theme.HarfSize
 import com.afshinjalili.harf.ui.theme.HarfSpacing
@@ -50,6 +61,10 @@ import java.io.File
 /**
  * Multi-model selection, download, SHA-256 verification and management screen for Harf's
  * mobile-friendly on-device tinyasr models.
+ *
+ * In onboarding mode ([onboardingFooter] == true), models matching the user's chosen
+ * [spokenLanguages] are featured up front, unrelated packs collapse behind an expandable toggle,
+ * and the primary action bar stays permanently pinned at the bottom of the screen.
  */
 @Composable
 fun SpeechModelScreen(
@@ -64,28 +79,209 @@ fun SpeechModelScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     catalog: List<SpeechModelManifest> = SpeechModelCatalog.ALL,
+    spokenLanguages: List<DictationLanguage> = DictationLanguage.DEFAULT_SPOKEN,
     onboardingFooter: Boolean = false,
     onFinishOnboarding: (() -> Unit)? = null,
 ) {
     val transferBusy = modelsState.activeTransfer is ModelTransferState.Downloading ||
         modelsState.activeTransfer is ModelTransferState.Verifying
+    val hasInstalledModel = modelsState.installed.isNotEmpty()
 
-    Surface(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .safeDrawingPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(HarfSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(HarfSpacing.lg),
+    val spokenCodes = remember(spokenLanguages) {
+        DictationLanguage.normalizeSpoken(spokenLanguages).mapNotNull { it.tinyasrCode }.toSet()
+    }
+    val (matchedModels, otherModels) = remember(catalog, spokenCodes) {
+        val ranked = catalog.sortedWith(
+            compareByDescending<SpeechModelManifest> { manifest ->
+                manifest.languages.count { it in spokenCodes }
+            }.thenByDescending { it.recommended },
+        )
+        val matched = ranked.filter { manifest -> manifest.languages.any { it in spokenCodes } }
+        if (matched.isEmpty()) {
+            ranked.take(1) to ranked.drop(1)
+        } else {
+            val others = ranked.filter { it !in matched }
+            matched to others
+        }
+    }
+    val primaryRecommended = matchedModels.firstOrNull() ?: catalog.firstOrNull()
+    var showOtherModels by remember { mutableStateOf(false) }
+
+    val renderModelCard: @Composable (SpeechModelManifest) -> Unit = { manifest ->
+        val installed = modelsState.installed[manifest.id]
+        val isActive = installed != null && activeModelId == manifest.id
+        val modelTransfer = modelsState.activeTransfer.takeIf { it.forModel(manifest.id) }
+
+        ModelCard(
+            manifest = manifest,
+            installed = installed,
+            isActive = isActive,
+            transfer = modelTransfer,
+            otherTransferBusy = transferBusy && modelTransfer == null,
+            onSelect = { onSelectModel(manifest.id) },
+            onDownload = { onStartDownload(manifest.id) },
+            onCancel = onCancelDownload,
+            onDelete = { onDeleteModel(manifest.id) },
+        )
+    }
+
+    val wifiAndNoteSection: @Composable ColumnScope.() -> Unit = {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = HarfShape.md,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            if (onboardingFooter) {
-                OnboardingStepHeader(step = 3, totalSteps = 3, onBack = onBack)
+            Row(
+                modifier = Modifier.padding(HarfSpacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HarfSpacing.md),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(HarfSpacing.xxs),
+                ) {
+                    Text(stringResource(R.string.model_wifi_only), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.model_wifi_only_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = wifiOnly, onCheckedChange = onToggleWifiOnly)
+            }
+        }
+
+        Text(
+            stringResource(R.string.model_sha_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    if (onboardingFooter && onFinishOnboarding != null) {
+        OnboardingScaffold(
+            step = 4,
+            totalSteps = 4,
+            onBack = onBack,
+            onSkip = onFinishOnboarding,
+            modifier = modifier,
+            bottomBar = {
+                when {
+                    hasInstalledModel -> {
+                        Button(
+                            onClick = onFinishOnboarding,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = ONBOARDING_CTA_HEIGHT),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(HarfSize.iconSm),
+                            )
+                            Spacer(Modifier.width(HarfSpacing.sm))
+                            Text(stringResource(R.string.onboarding_start_using))
+                        }
+                    }
+
+                    transferBusy -> {
+                        Button(
+                            onClick = onFinishOnboarding,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = ONBOARDING_CTA_HEIGHT),
+                        ) {
+                            Text(stringResource(R.string.model_continue_background))
+                        }
+                    }
+
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = onFinishOnboarding,
+                                modifier = Modifier.heightIn(min = ONBOARDING_CTA_HEIGHT),
+                            ) {
+                                Text(stringResource(R.string.action_later))
+                            }
+                            Button(
+                                onClick = {
+                                    if (primaryRecommended != null) {
+                                        onStartDownload(primaryRecommended.id)
+                                    } else {
+                                        onFinishOnboarding()
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = ONBOARDING_CTA_HEIGHT),
+                            ) {
+                                Text(stringResource(R.string.model_download_recommended))
+                            }
+                        }
+                    }
+                }
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(HarfSpacing.xs)) {
                 Text(
-                    stringResource(R.string.model_title),
+                    stringResource(R.string.model_onboarding_title),
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.semantics { heading() },
                 )
-            } else {
+                Text(
+                    stringResource(R.string.model_onboarding_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(HarfSpacing.md)) {
+                Text(
+                    text = stringResource(R.string.model_recommended_section),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                matchedModels.forEach { renderModelCard(it) }
+            }
+
+            if (otherModels.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(HarfSpacing.md)) {
+                    TextButton(
+                        onClick = { showOtherModels = !showOtherModels },
+                        modifier = Modifier.align(Alignment.Start),
+                    ) {
+                        Text(
+                            text = if (showOtherModels) {
+                                stringResource(R.string.model_hide_other_packs)
+                            } else {
+                                stringResource(R.string.model_show_other_packs, otherModels.size)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    AnimatedVisibility(visible = showOtherModels) {
+                        Column(verticalArrangement = Arrangement.spacedBy(HarfSpacing.md)) {
+                            otherModels.forEach { renderModelCard(it) }
+                        }
+                    }
+                }
+            }
+
+            wifiAndNoteSection()
+        }
+    } else {
+        Surface(modifier = modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .safeDrawingPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(HarfSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(HarfSpacing.lg),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(HarfSpacing.sm),
@@ -102,78 +298,16 @@ fun SpeechModelScreen(
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-            }
 
-            Text(
-                stringResource(R.string.model_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            catalog.forEach { manifest ->
-                val installed = modelsState.installed[manifest.id]
-                val isActive = installed != null && activeModelId == manifest.id
-                val modelTransfer = modelsState.activeTransfer.takeIf { it.forModel(manifest.id) }
-
-                ModelCard(
-                    manifest = manifest,
-                    installed = installed,
-                    isActive = isActive,
-                    transfer = modelTransfer,
-                    otherTransferBusy = transferBusy && modelTransfer == null,
-                    onSelect = { onSelectModel(manifest.id) },
-                    onDownload = { onStartDownload(manifest.id) },
-                    onCancel = onCancelDownload,
-                    onDelete = { onDeleteModel(manifest.id) },
+                Text(
+                    stringResource(R.string.model_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
 
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = HarfShape.md,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(HarfSpacing.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(HarfSpacing.md),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(HarfSpacing.xxs),
-                    ) {
-                        Text(stringResource(R.string.model_wifi_only), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            stringResource(R.string.model_wifi_only_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = wifiOnly, onCheckedChange = onToggleWifiOnly)
-                }
-            }
+                catalog.forEach { renderModelCard(it) }
 
-            Text(
-                stringResource(R.string.model_sha_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (onboardingFooter && onFinishOnboarding != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(HarfSpacing.md),
-                ) {
-                    TextButton(onClick = onFinishOnboarding) {
-                        Text(stringResource(R.string.action_later))
-                    }
-                    Button(
-                        onClick = onFinishOnboarding,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.action_done))
-                    }
-                }
+                wifiAndNoteSection()
             }
         }
     }
@@ -269,22 +403,16 @@ private fun ModelCard(
 
             when (transfer) {
                 is ModelTransferState.Downloading -> {
-                    val fraction = if (transfer.totalBytes > 0L) {
-                        (transfer.downloadedBytes.toFloat() / transfer.totalBytes.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
                     LinearProgressIndicator(
-                        progress = { fraction },
+                        progress = { transfer.fraction },
                         modifier = Modifier.fillMaxWidth().height(HarfSpacing.xs),
                     )
-                    val pct = (fraction * 100f).toInt()
                     Text(
                         stringResource(
                             R.string.model_downloading_status,
                             formatMegabytes(transfer.downloadedBytes),
                             formatMegabytes(transfer.totalBytes),
-                            pct,
+                            transfer.percent,
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

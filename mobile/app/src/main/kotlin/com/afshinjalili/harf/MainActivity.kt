@@ -17,6 +17,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
@@ -35,7 +46,10 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -52,15 +66,18 @@ import com.afshinjalili.harf.microphone.AndroidMicrophone
 import com.afshinjalili.harf.settings.AppLanguage
 import com.afshinjalili.harf.ui.apikey.ApiKeyScreen
 import com.afshinjalili.harf.ui.dictation.CardActionDestination
+import com.afshinjalili.harf.ui.dictation.isReduceMotionEnabled
 import com.afshinjalili.harf.ui.dictation.performDictationHaptic
 import com.afshinjalili.harf.ui.home.HomeScreen
 import com.afshinjalili.harf.ui.model.SpeechModelScreen
 import com.afshinjalili.harf.ui.settings.ExcludedAppsScreen
 import com.afshinjalili.harf.ui.settings.InstalledAppItem
 import com.afshinjalili.harf.ui.settings.SettingsScreen
+import com.afshinjalili.harf.ui.settings.WritingSettingsScreen
 import com.afshinjalili.harf.ui.setup.ModeChoiceScreen
 import com.afshinjalili.harf.ui.setup.SetupScreen
 import com.afshinjalili.harf.ui.setup.SetupState
+import com.afshinjalili.harf.ui.setup.SpokenLanguagesScreen
 import com.afshinjalili.harf.ui.setup.WelcomeScreen
 import com.afshinjalili.harf.ui.setup.accessibilitySettingsIntent
 import com.afshinjalili.harf.ui.setup.appInfoIntent
@@ -68,7 +85,7 @@ import com.afshinjalili.harf.ui.setup.inputMethodSettingsIntent
 import com.afshinjalili.harf.ui.setup.readSetupState
 import com.afshinjalili.harf.ui.theme.HarfTheme
 import com.afshinjalili.harf.ui.wordlist.WordListScreen
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -76,12 +93,15 @@ import kotlinx.coroutines.withContext
 
 private enum class AppRoute {
     Welcome,
+    OnboardingLanguages,
     ModeChoice,
     OnboardingPermissions,
     OnboardingModel,
     OnboardingApiKey,
     Home,
     Settings,
+    WritingSettings,
+    SpokenLanguages,
     Permissions,
     SpeechModel,
     ApiKey,
@@ -178,6 +198,7 @@ class MainActivity : ComponentActivity() {
                 CardActionDestination.Permissions -> AppRoute.Permissions
                 CardActionDestination.SpeechModel -> AppRoute.SpeechModel
                 CardActionDestination.ApiKey -> AppRoute.ApiKey
+                CardActionDestination.Settings -> AppRoute.Settings
             }
             backStack = listOf(AppRoute.Home, target)
         }
@@ -233,7 +254,7 @@ class MainActivity : ComponentActivity() {
                 engine = app.engine,
                 microphone = AndroidMicrophone(this),
                 insertion = Insertion(AndroidClipboard(this)),
-                undoWindow = 4.seconds,
+                undoWindow = Duration.ZERO,
                 autoInsertOnPause = { app.settings.current.autoInsertOnPause },
                 onClaimExclusive = app::claimActiveDictation,
                 onDictationStarted = {
@@ -336,169 +357,250 @@ class MainActivity : ComponentActivity() {
             }.getOrDefault("0.2.0")
         }
 
-        when (val currentRoute = backStack.last()) {
-            AppRoute.Welcome -> WelcomeScreen(
-                onStart = { navigateTo(AppRoute.ModeChoice) },
-            )
+        val context = LocalContext.current
+        val reduceMotion = remember(context) { context.isReduceMotionEnabled() }
+        val layoutDirection = LocalLayoutDirection.current
+        val isRtl = layoutDirection == LayoutDirection.Rtl
 
-            AppRoute.ModeChoice -> ModeChoiceScreen(
-                selectedMode = settings.mode,
-                onSelectMode = app.settings::setMode,
-                onBack = ::popBack,
-                onContinue = { navigateTo(AppRoute.OnboardingPermissions) },
-                autoInsertOnPause = settings.autoInsertOnPause,
-                onToggleAutoInsertOnPause = app.settings::setAutoInsertOnPause,
-            )
-
-            AppRoute.OnboardingPermissions, AppRoute.Permissions -> SetupScreen(
-                state = setupState,
-                onAllowMicrophone = ::requestMicrophonePermission,
-                onTurnOnService = { safeStartActivity(accessibilitySettingsIntent(this)) },
-                onEnableVoiceKeyboard = { safeStartActivity(inputMethodSettingsIntent()) },
-                onOpenAppInfo = { safeStartActivity(appInfoIntent(this)) },
-                onBack = ::popBack,
-                onboardingStep = if (currentRoute == AppRoute.OnboardingPermissions) 2 else null,
-                onContinue = if (currentRoute == AppRoute.OnboardingPermissions) {
-                    {
-                        if (settings.mode == DictationMode.Online) {
-                            openApiKeyRoute(AppRoute.OnboardingApiKey)
-                        } else {
-                            navigateTo(AppRoute.OnboardingModel)
-                        }
-                    }
+        AnimatedContent(
+            targetState = backStack,
+            contentKey = { it.last() },
+            transitionSpec = {
+                if (reduceMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    null
-                },
-            )
-
-            AppRoute.OnboardingModel, AppRoute.SpeechModel -> SpeechModelScreen(
-                modelsState = modelsState,
-                activeModelId = effectiveModelId,
-                wifiOnly = settings.wifiOnlyDownload,
-                onToggleWifiOnly = app.settings::setWifiOnlyDownload,
-                onSelectModel = app.settings::setActiveModelId,
-                onStartDownload = { modelId ->
-                    app.speechModelDownloader.startDownload(
-                        modelId = modelId,
-                        wifiOnly = app.settings.current.wifiOnlyDownload,
-                    )
-                },
-                onCancelDownload = { app.speechModelDownloader.cancelDownload() },
-                onDeleteModel = { modelId -> app.speechModelDownloader.deleteInstalled(modelId) },
-                onBack = ::popBack,
-                onboardingFooter = currentRoute == AppRoute.OnboardingModel,
-                onFinishOnboarding = if (currentRoute == AppRoute.OnboardingModel) ::finishOnboarding else null,
-            )
-
-            AppRoute.OnboardingApiKey, AppRoute.ApiKey -> ApiKeyScreen(
-                keyInput = apiKeyInput,
-                hasSavedKey = apiKeySummary.hasKey,
-                checking = apiKeyChecking,
-                checkResult = apiKeyCheckResult,
-                onKeyInputChange = {
-                    apiKeyInput = it
-                    apiKeyCheckResult = null
-                },
-                onPasteFromClipboard = { readClipboardText()?.let { apiKeyInput = it } },
-                onOpenAiStudio = { safeStartActivity(Intent(Intent.ACTION_VIEW, AI_STUDIO_KEY_URL.toUri())) },
-                onVerify = ::verifyCurrentKey,
-                onSave = {
-                    saveCurrentKey {
-                        if (currentRoute == AppRoute.OnboardingApiKey) finishOnboarding() else popBack()
+                    val dir = if (isRtl) -1 else 1
+                    val isPush = targetState.size > initialState.size
+                    val isPop = targetState.size < initialState.size
+                    when {
+                        isPush -> ContentTransform(
+                            targetContentEnter = slideInHorizontally(
+                                animationSpec = tween(NAV_PUSH_DURATION_MS, easing = NAV_EASING),
+                                initialOffsetX = { fullWidth -> dir * fullWidth },
+                            ),
+                            initialContentExit = slideOutHorizontally(
+                                animationSpec = tween(NAV_PUSH_DURATION_MS, easing = NAV_EASING),
+                                targetOffsetX = { fullWidth -> -dir * (fullWidth * NAV_PARALLAX_RATIO).toInt() },
+                            ) + fadeOut(
+                                animationSpec = tween(NAV_PUSH_DURATION_MS, easing = NAV_EASING),
+                                targetAlpha = NAV_UNDERLAY_ALPHA,
+                            ),
+                            targetContentZIndex = 1f,
+                        )
+                        isPop -> ContentTransform(
+                            targetContentEnter = slideInHorizontally(
+                                animationSpec = tween(NAV_POP_DURATION_MS, easing = NAV_EASING),
+                                initialOffsetX = { fullWidth -> -dir * (fullWidth * NAV_PARALLAX_RATIO).toInt() },
+                            ) + fadeIn(
+                                animationSpec = tween(NAV_POP_DURATION_MS, easing = NAV_EASING),
+                                initialAlpha = NAV_UNDERLAY_ALPHA,
+                            ),
+                            initialContentExit = slideOutHorizontally(
+                                animationSpec = tween(NAV_POP_DURATION_MS, easing = NAV_EASING),
+                                targetOffsetX = { fullWidth -> dir * fullWidth },
+                            ),
+                            targetContentZIndex = -1f,
+                        )
+                        else -> fadeIn(tween(180)) togetherWith fadeOut(tween(150))
                     }
-                },
-                onClear = ::clearSavedKey,
-                onBack = ::popBack,
-                onboardingFooter = currentRoute == AppRoute.OnboardingApiKey,
-                onSkipOnboarding = if (currentRoute == AppRoute.OnboardingApiKey) ::finishOnboarding else null,
-            )
-
-            AppRoute.Home -> HomeScreen(
-                setupState = setupState,
-                bubbleEnabled = settings.bubbleEnabled,
-                mode = settings.mode,
-                language = settings.language,
-                activeModelId = effectiveModelId,
-                modelInstalled = modelInstalledBytes != null,
-                apiKeySet = apiKeySummary.hasKey,
-                tryText = tryText,
-                tryDictationState = tryDictationState,
-                history = history,
-                onToggleBubble = app.settings::setBubbleEnabled,
-                onSelectMode = app.settings::setMode,
-                onSelectLanguage = app.settings::setLanguage,
-                onTryTextChange = { tryText = it },
-                onStartTryDictation = {
-                    if (!setupState.microphoneAllowed) {
-                        requestMicrophonePermission()
-                    } else {
-                        tryController.start()
-                    }
-                },
-                onFinishTryDictation = tryController::finish,
-                onCancelTryDictation = tryController::cancel,
-                onUndoTryDictation = { tryController.undoInsertion() },
-                onCopyHistory = ::copyToClipboard,
-                onDeleteHistory = app.historyStore::delete,
-                onOpenSettings = { navigateTo(AppRoute.Settings) },
-                onOpenPermissions = { navigateTo(AppRoute.Permissions) },
-                onOpenSpeechModel = { navigateTo(AppRoute.SpeechModel) },
-                onOpenApiKey = { openApiKeyRoute(AppRoute.ApiKey) },
-                startGesture = settings.startGesture,
-                autoInsertOnPause = settings.autoInsertOnPause,
-                onToggleAutoInsertOnPause = app.settings::setAutoInsertOnPause,
-            )
-
-            AppRoute.Settings -> SettingsScreen(
-                settings = settings,
-                modelInstalledBytes = modelInstalledBytes,
-                wordListCount = wordList.size,
-                maskedApiKey = apiKeySummary.masked,
-                appVersion = appVersion,
-                onBack = ::popBack,
-                onSelectLanguage = app.settings::setLanguage,
-                onOpenSpeechModel = { navigateTo(AppRoute.SpeechModel) },
-                onOpenWordList = { navigateTo(AppRoute.WordList) },
-                onToggleHalfSpaces = app.settings::setHalfSpacesEnabled,
-                onToggleDropFillers = app.settings::setDropFillersEnabled,
-                onToggleSpokenPunctuation = app.settings::setSpokenPunctuationEnabled,
-                onSelectDigitStyle = app.settings::setDigitStyle,
-                onOpenApiKey = { openApiKeyRoute(AppRoute.ApiKey) },
-                onToggleCleanup = app.settings::setCleanupEnabled,
-                onToggleOfflineFallback = app.settings::setOfflineFallbackEnabled,
-                onSelectStartGesture = app.settings::setStartGesture,
-                onToggleAutoInsertOnPause = app.settings::setAutoInsertOnPause,
-                onOpenExcludedApps = { navigateTo(AppRoute.ExcludedApps) },
-                onOpenVoiceKeyboardSettings = { safeStartActivity(inputMethodSettingsIntent()) },
-                onSelectThemeMode = app.settings::setThemeMode,
-                onSelectAppLanguage = ::applyAppLanguage,
-                onToggleSoundsAndHaptics = app.settings::setSoundsAndHapticsEnabled,
-                onOpenPermissions = { navigateTo(AppRoute.Permissions) },
-                onClearHistory = {
-                    app.historyStore.clear()
-                    Toast.makeText(this, R.string.home_history_cleared, Toast.LENGTH_SHORT).show()
-                },
-            )
-
-            AppRoute.WordList -> WordListScreen(
-                entries = wordList,
-                onAdd = app.wordListStore::add,
-                onUpdate = app.wordListStore::update,
-                onDelete = app.wordListStore::delete,
-                onBack = ::popBack,
-            )
-
-            AppRoute.ExcludedApps -> {
-                var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
-                LaunchedEffect(Unit) {
-                    installedApps = withContext(Dispatchers.IO) { loadLaunchableApps() }
                 }
-                ExcludedAppsScreen(
-                    apps = installedApps,
-                    excludedPackages = settings.excludedPackages,
-                    onTogglePackage = app.settings::toggleExcludedPackage,
+            },
+            label = "nav_transition",
+            modifier = Modifier.fillMaxSize(),
+        ) { stack ->
+            when (val currentRoute = stack.last()) {
+                AppRoute.Welcome -> WelcomeScreen(
+                    onStart = { navigateTo(AppRoute.OnboardingLanguages) },
+                    onSkip = ::finishOnboarding,
+                )
+
+                AppRoute.OnboardingLanguages, AppRoute.SpokenLanguages -> SpokenLanguagesScreen(
+                    selectedLanguages = settings.spokenLanguages,
+                    onToggleLanguage = app.settings::toggleSpokenLanguage,
+                    onBack = ::popBack,
+                    onboardingStep = if (currentRoute == AppRoute.OnboardingLanguages) 1 else null,
+                    onContinue = if (currentRoute == AppRoute.OnboardingLanguages) {
+                        { navigateTo(AppRoute.ModeChoice) }
+                    } else {
+                        null
+                    },
+                    onSkip = if (currentRoute == AppRoute.OnboardingLanguages) ::finishOnboarding else null,
+                )
+
+                AppRoute.ModeChoice -> ModeChoiceScreen(
+                    selectedMode = settings.mode,
+                    onSelectMode = app.settings::setMode,
+                    onBack = ::popBack,
+                    onContinue = { navigateTo(AppRoute.OnboardingPermissions) },
+                    onSkip = ::finishOnboarding,
+                )
+
+                AppRoute.OnboardingPermissions, AppRoute.Permissions -> SetupScreen(
+                    state = setupState,
+                    onAllowMicrophone = ::requestMicrophonePermission,
+                    onTurnOnService = {
+                        Toast.makeText(this@MainActivity, R.string.setup_a11y_toast_hint, Toast.LENGTH_LONG).show()
+                        safeStartActivity(accessibilitySettingsIntent(this@MainActivity))
+                    },
+                    onEnableVoiceKeyboard = { safeStartActivity(inputMethodSettingsIntent()) },
+                    onOpenAppInfo = { safeStartActivity(appInfoIntent(this@MainActivity)) },
+                    onBack = ::popBack,
+                    onboardingStep = if (currentRoute == AppRoute.OnboardingPermissions) 3 else null,
+                    onContinue = if (currentRoute == AppRoute.OnboardingPermissions) {
+                        {
+                            if (settings.mode == DictationMode.Online) {
+                                openApiKeyRoute(AppRoute.OnboardingApiKey)
+                            } else {
+                                navigateTo(AppRoute.OnboardingModel)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    onSkip = if (currentRoute == AppRoute.OnboardingPermissions) ::finishOnboarding else null,
+                )
+
+                AppRoute.OnboardingModel, AppRoute.SpeechModel -> SpeechModelScreen(
+                    modelsState = modelsState,
+                    activeModelId = effectiveModelId,
+                    wifiOnly = settings.wifiOnlyDownload,
+                    onToggleWifiOnly = app.settings::setWifiOnlyDownload,
+                    onSelectModel = app.settings::setActiveModelId,
+                    onStartDownload = { modelId ->
+                        app.speechModelDownloader.startDownload(
+                            modelId = modelId,
+                            wifiOnly = app.settings.current.wifiOnlyDownload,
+                        )
+                    },
+                    onCancelDownload = { app.speechModelDownloader.cancelDownload() },
+                    onDeleteModel = { modelId -> app.speechModelDownloader.deleteInstalled(modelId) },
+                    onBack = ::popBack,
+                    spokenLanguages = settings.spokenLanguages,
+                    onboardingFooter = currentRoute == AppRoute.OnboardingModel,
+                    onFinishOnboarding = if (currentRoute == AppRoute.OnboardingModel) ::finishOnboarding else null,
+                )
+
+                AppRoute.OnboardingApiKey, AppRoute.ApiKey -> ApiKeyScreen(
+                    keyInput = apiKeyInput,
+                    hasSavedKey = apiKeySummary.hasKey,
+                    checking = apiKeyChecking,
+                    checkResult = apiKeyCheckResult,
+                    onKeyInputChange = {
+                        apiKeyInput = it
+                        apiKeyCheckResult = null
+                    },
+                    onPasteFromClipboard = { readClipboardText()?.let { apiKeyInput = it } },
+                    onOpenAiStudio = { safeStartActivity(Intent(Intent.ACTION_VIEW, AI_STUDIO_KEY_URL.toUri())) },
+                    onVerify = ::verifyCurrentKey,
+                    onSave = {
+                        saveCurrentKey {
+                            if (currentRoute == AppRoute.OnboardingApiKey) finishOnboarding() else popBack()
+                        }
+                    },
+                    onClear = ::clearSavedKey,
+                    onBack = ::popBack,
+                    onboardingFooter = currentRoute == AppRoute.OnboardingApiKey,
+                    onSkipOnboarding = if (currentRoute == AppRoute.OnboardingApiKey) ::finishOnboarding else null,
+                )
+
+                AppRoute.Home -> HomeScreen(
+                    setupState = setupState,
+                    bubbleEnabled = settings.bubbleEnabled,
+                    mode = settings.mode,
+                    language = settings.language,
+                    activeModelId = effectiveModelId,
+                    modelInstalled = modelInstalledBytes != null,
+                    apiKeySet = apiKeySummary.hasKey,
+                    tryText = tryText,
+                    tryDictationState = tryDictationState,
+                    history = history,
+                    onToggleBubble = app.settings::setBubbleEnabled,
+                    onSelectMode = app.settings::setMode,
+                    onSelectLanguage = app.settings::setLanguage,
+                    onTryTextChange = { tryText = it },
+                    onStartTryDictation = {
+                        if (!setupState.microphoneAllowed) {
+                            requestMicrophonePermission()
+                        } else {
+                            tryController.start()
+                        }
+                    },
+                    onFinishTryDictation = tryController::finish,
+                    onCancelTryDictation = tryController::cancel,
+                    onUndoTryDictation = { tryController.undoInsertion() },
+                    onCopyHistory = ::copyToClipboard,
+                    onDeleteHistory = app.historyStore::delete,
+                    onOpenSettings = { navigateTo(AppRoute.Settings) },
+                    onOpenPermissions = { navigateTo(AppRoute.Permissions) },
+                    onOpenSpeechModel = { navigateTo(AppRoute.SpeechModel) },
+                    onOpenApiKey = { openApiKeyRoute(AppRoute.ApiKey) },
+                    spokenLanguages = settings.spokenLanguages,
+                    startGesture = settings.startGesture,
+                    autoInsertOnPause = settings.autoInsertOnPause,
+                    onToggleAutoInsertOnPause = app.settings::setAutoInsertOnPause,
+                    modelTransfer = modelsState.activeTransfer,
+                )
+
+                AppRoute.Settings -> SettingsScreen(
+                    settings = settings,
+                    modelInstalledBytes = modelInstalledBytes,
+                    wordListCount = wordList.size,
+                    maskedApiKey = apiKeySummary.masked,
+                    appVersion = appVersion,
+                    permissionsReady = setupState.ready,
+                    onBack = ::popBack,
+                    onOpenLanguages = { navigateTo(AppRoute.SpokenLanguages) },
+                    onOpenSpeechModel = { navigateTo(AppRoute.SpeechModel) },
+                    onOpenApiKey = { openApiKeyRoute(AppRoute.ApiKey) },
+                    onToggleCleanup = app.settings::setCleanupEnabled,
+                    onToggleOfflineFallback = app.settings::setOfflineFallbackEnabled,
+                    onSelectBubbleVisibility = app.settings::setBubbleVisibility,
+                    onSelectBubbleSize = app.settings::setBubbleSize,
+                    onSelectStartGesture = app.settings::setStartGesture,
+                    onToggleAutoInsertOnPause = app.settings::setAutoInsertOnPause,
+                    onOpenExcludedApps = { navigateTo(AppRoute.ExcludedApps) },
+                    onOpenVoiceKeyboardSettings = { safeStartActivity(inputMethodSettingsIntent()) },
+                    onOpenWordList = { navigateTo(AppRoute.WordList) },
+                    onOpenWritingSettings = { navigateTo(AppRoute.WritingSettings) },
+                    onSelectThemeMode = app.settings::setThemeMode,
+                    onSelectAppLanguage = ::applyAppLanguage,
+                    onToggleSoundsAndHaptics = app.settings::setSoundsAndHapticsEnabled,
+                    onOpenPermissions = { navigateTo(AppRoute.Permissions) },
+                    onClearHistory = {
+                        app.historyStore.clear()
+                        Toast.makeText(this@MainActivity, R.string.home_history_cleared, Toast.LENGTH_SHORT).show()
+                    },
+                )
+
+                AppRoute.WritingSettings -> WritingSettingsScreen(
+                    settings = settings,
+                    onBack = ::popBack,
+                    onToggleHalfSpaces = app.settings::setHalfSpacesEnabled,
+                    onToggleDropFillers = app.settings::setDropFillersEnabled,
+                    onToggleSpokenPunctuation = app.settings::setSpokenPunctuationEnabled,
+                    onSelectDigitStyle = app.settings::setDigitStyle,
+                )
+
+                AppRoute.WordList -> WordListScreen(
+                    entries = wordList,
+                    onAdd = app.wordListStore::add,
+                    onUpdate = app.wordListStore::update,
+                    onDelete = app.wordListStore::delete,
                     onBack = ::popBack,
                 )
+
+                AppRoute.ExcludedApps -> {
+                    var installedApps by remember { mutableStateOf<List<InstalledAppItem>>(emptyList()) }
+                    LaunchedEffect(Unit) {
+                        installedApps = withContext(Dispatchers.IO) { loadLaunchableApps() }
+                    }
+                    ExcludedAppsScreen(
+                        apps = installedApps,
+                        excludedPackages = settings.excludedPackages,
+                        onTogglePackage = app.settings::toggleExcludedPackage,
+                        onBack = ::popBack,
+                    )
+                }
             }
         }
     }
@@ -568,5 +670,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_DESTINATION = "com.afshinjalili.harf.EXTRA_DESTINATION"
         private const val AI_STUDIO_KEY_URL = "https://aistudio.google.com/apikey"
+        private const val NAV_PUSH_DURATION_MS = 220
+        private const val NAV_POP_DURATION_MS = 195
+        private const val NAV_PARALLAX_RATIO = 0.24f
+        private const val NAV_UNDERLAY_ALPHA = 0.86f
+        private val NAV_EASING = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
     }
 }
