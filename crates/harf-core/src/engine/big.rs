@@ -206,6 +206,18 @@ fn most(lang: &str) -> usize {
 /// It writes best what it hears in one piece, so none is cut off that's shorter.
 const LEAST: usize = 8 * RATE;
 
+/// The silence around what a model hears. In a quiet room's noise it makes something up: a word before
+/// the first one, or another end for the last sentence. Without any silence it leaves words out or
+/// goes on after the end. Measured on dictations: with 0.7 s it starts to make things up again.
+const FRAME: usize = RATE * 3 / 10;
+
+/// A stretch of speech in silence.
+fn framed(speech: &[f32]) -> Vec<f32> {
+    let mut out = vec![0.0; speech.len() + 2 * FRAME];
+    out[FRAME..FRAME + speech.len()].copy_from_slice(speech);
+    out
+}
+
 /// Where someone talks: the stretches the voice detector found.
 type Speech = [(usize, usize)];
 
@@ -268,8 +280,6 @@ impl Writer {
 
     fn give(&mut self, audio: &[f32], range: std::ops::Range<usize>, lang: usize, speech: &Speech) {
         let (tx, text) = channel();
-        // The part with a voice in it: for a long silence the model makes something up. A little of it
-        // stays, or the model takes it for chatter and writes it that way.
         let voices = || speech.iter().map(|(s, e)| (range.start.max(*s), range.end.min(*e))).filter(|(s, e)| s < e);
         if voices().map(|(s, e)| e - s).sum::<usize>() < RATE / 4 {
             let _ = tx.send(Some(String::new()));
@@ -277,9 +287,9 @@ impl Writer {
             if let Some(done) = self.preloaded.get_mut(lang) {
                 *done = true;
             }
-            let from = voices().next().map_or(range.start, |v| v.0).saturating_sub(RATE).max(range.start);
-            let to = (voices().next_back().map_or(range.end, |v| v.1) + RATE / 2).min(range.end);
-            let _ = self.work.send(Work::Transcribe(self.langs[lang].clone(), audio[from..to].to_vec(), tx));
+            let from = voices().next().map_or(range.start, |v| v.0);
+            let to = voices().next_back().map_or(range.end, |v| v.1);
+            let _ = self.work.send(Work::Transcribe(self.langs[lang].clone(), framed(&audio[from..to]), tx));
         }
         self.pieces.push(Piece { range, lang, text });
     }
@@ -491,14 +501,22 @@ mod tests {
         assert_eq!(ends[0], 14, "in the long pause that leaves it long enough");
         assert!(w.pieces.iter().all(|p| p.range.len() <= 24 * RATE));
         assert!(ends[1] >= 14 + 12);
-        assert!(w.finish(&audio, &[(0..audio.len(), 0)], &speech).unwrap().starts_with("fa145 "), "it ends soon after the voice");
+        assert!(w.finish(&audio, &[(0..audio.len(), 0)], &speech).unwrap().starts_with("fa146 "), "14 s of speech, framed");
     }
 
     #[test]
     fn silence_is_not_for_the_model() {
         let audio = vec![0.0; 10 * RATE];
         assert_eq!(writer().finish(&audio, &[(0..audio.len(), 0)], &[(RATE, RATE + 1600)]).unwrap(), "");
-        assert_eq!(writer().finish(&audio, &[(0..audio.len(), 0)], &[(2 * RATE, 3 * RATE), (4 * RATE, 6 * RATE)]).unwrap(), "fa55");
+        assert_eq!(writer().finish(&audio, &[(0..audio.len(), 0)], &[(2 * RATE, 3 * RATE), (4 * RATE, 6 * RATE)]).unwrap(), "fa46");
+    }
+
+    #[test]
+    fn the_rooms_noise_is_not_for_the_model() {
+        let heard = framed(&[0.5; RATE]);
+        assert_eq!(heard.len(), RATE + 2 * FRAME);
+        assert!(heard[..FRAME].iter().chain(&heard[FRAME + RATE..]).all(|s| *s == 0.0));
+        assert!(heard[FRAME..FRAME + RATE].iter().all(|s| *s == 0.5));
     }
 
     #[test]
@@ -507,12 +525,12 @@ mod tests {
         let mut w = writer();
         w.hear(&audio, &[(0..4 * RATE, 0), (4 * RATE..10 * RATE, 1)], &[(0, 10 * RATE)]);
         assert_eq!(w.pieces.len(), 1);
-        assert_eq!(w.finish(&audio, &[(0..10 * RATE, 1)], &[(0, 10 * RATE)]).unwrap(), "en100");
+        assert_eq!(w.finish(&audio, &[(0..10 * RATE, 1)], &[(0, 10 * RATE)]).unwrap(), "en106");
         let mut w = writer();
         w.hear(&audio, &[(0..4 * RATE, 0), (4 * RATE..10 * RATE, 1)], &[(0, 10 * RATE)]);
         assert_eq!(
             w.finish(&audio, &[(0..4 * RATE + 1600, 0), (4 * RATE + 1600..10 * RATE, 1)], &[(0, 10 * RATE)]).unwrap(),
-            "fa40 en59",
+            "fa46 en65",
             "the cut moved a little"
         );
     }
@@ -536,7 +554,7 @@ mod tests {
         let audio = vec![0.5; 5 * RATE];
         w.hear(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]);
         w.hear(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]);
-        assert_eq!(w.finish(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]).unwrap(), "fa50");
+        assert_eq!(w.finish(&audio, &[(0..5 * RATE, 0)], &[(0, 5 * RATE)]).unwrap(), "fa56");
         assert_eq!(*preloaded.lock().unwrap(), vec!["fa"]);
     }
 
