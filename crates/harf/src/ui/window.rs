@@ -160,6 +160,7 @@ pub struct Ui {
 
     pub handle: Option<AppHandle<Ui>>,
     pub ctl: Option<Sender<Msg>>,
+    pub window_open: Option<Arc<AtomicBool>>,
 }
 
 /// Empty state, for pictures and tests: nothing on this computer is read or changed.
@@ -199,6 +200,7 @@ pub fn blank() -> Ui {
         toast: None,
         handle: None,
         ctl: None,
+        window_open: None,
     }
 }
 
@@ -326,13 +328,21 @@ impl Ui {
             mic::Heard::Gone(_) => handle.update(|s, _| s.mic_trouble = true),
         }));
     }
-    /// The window is closed: nothing in it may keep the microphone open.
+    /// The window is closed: nothing in it may keep the microphone open or hold stale lists.
     pub fn closed(&mut self) {
+        if let Some(open) = &self.window_open {
+            open.store(false, Ordering::Relaxed);
+        }
         self.mic = None;
         self.recorder = None;
         self.open = None;
+        self.history = Arc::default();
+        self.checks = None;
     }
     pub fn opened(&mut self) {
+        if let Some(open) = &self.window_open {
+            open.store(true, Ordering::Relaxed);
+        }
         self.tend_mic();
         self.refresh();
     }

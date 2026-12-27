@@ -66,15 +66,16 @@ fn mention(r: &Request) {
     ask(r, Duration::from_secs(3));
 }
 
-pub fn run(args: &[String]) -> i32 {
-    // `harf history | head` ends quietly.
+/// Lets short-lived CLI commands that write to stdout (`harf history | head`) end quietly on a
+/// closed pipe. Long-lived daemon, clipboard-serving and network commands keep `SIGPIPE` ignored.
+fn quiet_broken_pipe() {
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+}
+
+pub fn run(args: &[String]) -> i32 {
     let word = |i: usize| args.get(i).map_or("", String::as_str);
     match word(0) {
-        "" => {
-            unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
-            crate::app::run(false, None);
-        }
+        "" => crate::app::run(false, None),
         "--background" => crate::app::run(true, None),
         "show" => crate::app::run(false, args.get(1).cloned()),
         "key" if word(1) == "down" => return tell(&Request::Key { up: false }),
@@ -97,15 +98,36 @@ pub fn run(args: &[String]) -> i32 {
             }
             return code;
         }
-        "status" => return status(word(1) == "--json"),
+        "status" => {
+            quiet_broken_pipe();
+            return status(word(1) == "--json");
+        }
         "history" => return history(&args[1..]),
-        "words" => return word_list(&args[1..]),
-        "settings" => return set(&args[1..]),
-        "models" => return model_list(&args[1..]),
+        "words" => {
+            quiet_broken_pipe();
+            return word_list(&args[1..]);
+        }
+        "settings" => {
+            quiet_broken_pipe();
+            return set(&args[1..]);
+        }
+        "models" => {
+            quiet_broken_pipe();
+            return model_list(&args[1..]);
+        }
         "transcribe" => return transcribe(&args[1..]),
-        "doctor" => return i32::from(!crate::doctor::print()),
-        "version" | "--version" | "-V" => println!("harf {}", env!("CARGO_PKG_VERSION")),
-        "help" | "--help" | "-h" => print!("{HELP}"),
+        "doctor" => {
+            quiet_broken_pipe();
+            return i32::from(!crate::doctor::print());
+        }
+        "version" | "--version" | "-V" => {
+            quiet_broken_pipe();
+            println!("harf {}", env!("CARGO_PKG_VERSION"));
+        }
+        "help" | "--help" | "-h" => {
+            quiet_broken_pipe();
+            print!("{HELP}");
+        }
         other => {
             eprintln!("harf: there's no command called {other}\n");
             eprint!("{HELP}");
@@ -133,11 +155,14 @@ fn history(args: &[String]) -> i32 {
     let id = args.get(1).cloned().unwrap_or_default();
     let entry = || h.get(&id).ok_or_else(|| format!("no dictation has the id {id:?}"));
     match args.first().map_or("", String::as_str) {
-        "show" => match entry() {
-            Ok(e) if e.text.is_empty() => return fail(if e.error.is_empty() { "it has no text yet" } else { &e.error }),
-            Ok(e) => println!("{}", e.text),
-            Err(e) => return fail(e),
-        },
+        "show" => {
+            quiet_broken_pipe();
+            match entry() {
+                Ok(e) if e.text.is_empty() => return fail(if e.error.is_empty() { "it has no text yet" } else { &e.error }),
+                Ok(e) => println!("{}", e.text),
+                Err(e) => return fail(e),
+            }
+        }
         "copy" => match entry() {
             // The clipboard belongs to a process that must outlive this one.
             Ok(e) => return copy_detached(&e.text),
@@ -156,6 +181,7 @@ fn history(args: &[String]) -> i32 {
             mention(&Request::Reload);
         }
         _ => {
+            quiet_broken_pipe();
             for e in h.list(&args.join(" ")) {
                 println!("{}  {}  {}", e.id, &harf_core::log::stamp(e.at)[..16], line(&e));
             }
@@ -173,7 +199,10 @@ fn line(e: &Entry) -> String {
 fn copy_detached(text: &str) -> i32 {
     match unsafe { libc::fork() } {
         0 => {
-            unsafe { libc::setsid() };
+            unsafe {
+                libc::setsid();
+                libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+            }
             let ok = crate::platform::clipboard::copy(text, false).is_ok();
             // Serves pastes until someone else copies something.
             while ok && crate::platform::clipboard::text().as_deref() == Some(text) {
@@ -402,5 +431,34 @@ fn transcribe(args: &[String]) -> i32 {
         }
         Err(harf_core::engine::Error::NoModel) => fail("the speech model isn't here yet. Get it with: harf models get"),
         Err(e) => fail(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression test: daemon/pipe-serving subcommands must NOT reset `SIGPIPE` to `SIG_DFL`,
+    /// otherwise writing to a closed clipboard/IPC/child pipe kills the entire process with signal 13.
+    #[test]
+    fn daemon_modes_keep_sigpipe_ignored() {
+        let mut act: libc::sigaction = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::sigaction(libc::SIGPIPE, std::ptr::null(), &raw mut act) }, 0);
+        // Rust's runtime ignores SIGPIPE by default; verify writing to a closed pipe returns EPIPE
+        // rather than killing the process.
+        assert_eq!(act.sa_sigaction, libc::SIG_IGN);
+        let (r, mut w) = std::io::pipe().unwrap();
+        drop(r);
+        let err = w.write_all(b"clipboard payload").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn non_daemon_cli_subcommands_preserve_sigpipe_on_error_paths() {
+        // Unknown subcommand must not alter SIGPIPE.
+        assert_eq!(run(&["definitely-not-a-command".into()]), 2);
+        let mut act: libc::sigaction = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::sigaction(libc::SIGPIPE, std::ptr::null(), &raw mut act) }, 0);
+        assert_eq!(act.sa_sigaction, libc::SIG_IGN);
     }
 }

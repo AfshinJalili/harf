@@ -18,6 +18,14 @@ mod ui;
 pub const APP_ID: &str = "harf";
 
 fn main() {
+    // Tune glibc malloc before spawning any threads: cap per-thread arenas (default is 8 * ncpus,
+    // trapping tens of MiB across short-lived worker threads) and mmap/munmap temporary buffers
+    // >= 128 KiB (such as 34 MiB model files and audio recordings) directly back to the OS on drop.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == harf_core::engine::big::COMMAND) {
         return harf_core::engine::big::serve();

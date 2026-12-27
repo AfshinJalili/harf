@@ -75,6 +75,7 @@ pub fn overlay() -> OverlaySpec<State> {
             input: OverlayInput::Regions,
             ..OverlayOptions::default()
         })
+        .release_gpu_when_hidden()
         // Clicks beside the panel are caught one layer below it: on the same one the catcher may end up
         // above the panel and take its clicks too.
         .outside_layer(rune::WaylandLayer::Top)
