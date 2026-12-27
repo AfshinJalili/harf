@@ -12,8 +12,8 @@ provides=('harf')
 conflicts=('harf')
 source_x86_64=("$url/releases/download/v$pkgver/harf-$pkgver-linux-x86_64.tar.gz")
 source_aarch64=("$url/releases/download/v$pkgver/harf-$pkgver-linux-aarch64.tar.gz")
-sha256sums_x86_64=('a9db78599d8d883815e5895198d314f24e209190b5b6a9e87e513426be932809')
-sha256sums_aarch64=('42fe0325b74c6bf2f06834ed48c7798d5d4a96f4a60e8d2bbde07f8cc5c45fa8')
+sha256sums_x86_64=('85ba82a5ba51f11ce79fbd8b9f595453878949342d2578f7b26b30a5b42e3404')
+sha256sums_aarch64=('cb7322d72943ee79975f9e380b893e1bf6657cc357073adf85356d5547f5e9dc')
 options=('!strip')
 
 package() {

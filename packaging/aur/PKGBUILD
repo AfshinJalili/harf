@@ -10,7 +10,7 @@ depends=('gcc-libs' 'glibc' 'libpulse' 'libxkbcommon' 'vulkan-icd-loader' 'wayla
 makedepends=('cargo' 'clang' 'cmake' 'git' 'shaderc' 'spirv-headers' 'vulkan-headers')
 optdepends=('vulkan-driver: draw and recognize speech with the GPU')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('9c252eaeed28011a06ad374f67b1cb59036a967985ff719d7127e83359265528')
+sha256sums=('0d7837ff3337d5517cc806b95d6209cf0b6e06c7fcab1a8d1c719ac3ea1e56e4')
 options=('!lto' '!debug') # Cargo does its own
 
 prepare() {
